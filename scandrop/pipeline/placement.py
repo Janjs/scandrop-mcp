@@ -15,6 +15,9 @@ from scandrop.schemas import (
     SceneGraphModel,
 )
 
+# Spots times rotations to try. Bigger rooms get a coarser grid.
+MAX_TRIES = 60_000
+
 
 def _coerce_scene_graph(scene_graph: SceneGraphModel | dict[str, Any]) -> SceneGraphModel:
     if isinstance(scene_graph, SceneGraphModel):
@@ -114,6 +117,7 @@ def find_free_spaces(
     targets = [_polygon_from_coords(o.footprint_xz) for o in objects_called(scene, near)] if near else []
     centroid = floor_polygon.centroid
     min_x, min_z, max_x, max_z = floor_polygon.bounds
+    grid_step_m = max(grid_step_m, math.sqrt((max_x - min_x) * (max_z - min_z) * yaw_steps / MAX_TRIES))
     yaws = [float(yaw) for yaw in np.linspace(0.0, 2.0 * math.pi, yaw_steps, endpoint=False)]
 
     xs = np.arange(min_x, max_x + (grid_step_m * 0.5), grid_step_m)

@@ -8,71 +8,124 @@ Give it a `.glb` or `.gltf` scan, for example one captured with [Polycam](https:
 
 ![Asking about a room and seeing each answer drawn in 3D](docs/screenshots/viewer.gif)
 
+## How it works
+
+Your agent sends Scandrop a 3D scan and gets back a graph of the room. The graph holds the floor outline and each piece of furniture, with positions and sizes in meters. When you ask a question, Scandrop's tools measure on that graph and your agent answers from the result.
+
+```mermaid
+flowchart LR
+    agent["Your computer<br/>where your agent runs"]
+    server["Scandrop MCP server<br/>measures the floor and furniture"]
+    agent -- "You send a 3D scan" --> server
+    server -- "You get back a graph of the room" --> agent
+```
+
+You can run the server locally or use the remote one.
+
+| | Local | Remote |
+|---|---|---|
+| Install | One command, needs [uv](https://docs.astral.sh/uv/) | One command, or paste a URL |
+| Your scan | Stays on your disk | Uploaded, measured, then deleted |
+| File types | `.glb`, `.gltf` | `.glb` up to 100 MB |
+| 3D page | Shows your scan | Shows furniture as plain boxes |
+| Graph is kept | Until you delete it | Up to 7 days |
+
 ## Get started
 
-You need [uv](https://docs.astral.sh/uv/) and an app that can run local MCP servers over stdio.
+### Local
 
-1. Clone this repo and install the dependencies:
+Install [uv](https://docs.astral.sh/uv/) first.
 
-   ```bash
-   uv sync --python 3.12
-   ```
+In Claude Code:
 
-2. Add Scandrop to your MCP client, using the path to your clone. In Claude Desktop, this goes in `claude_desktop_config.json`:
+```bash
+uv tool install --python 3.12 git+https://github.com/Janjs/scandrop-mcp && claude mcp add scandrop -- scandrop-mcp
+```
 
-   ```json
-   {
-     "mcpServers": {
-       "scandrop": {
-         "command": "uv",
-         "args": ["run", "--project", "/absolute/path/to/scandrop-mcp", "python", "-m", "scandrop.main"]
-       }
-     }
-   }
-   ```
+In Codex:
 
-   Other clients may use a different config format, but the `command` and `args` stay the same.
+```bash
+uv tool install --python 3.12 git+https://github.com/Janjs/scandrop-mcp && codex mcp add scandrop -- scandrop-mcp
+```
 
-3. Restart the client and give it the path to a scan. The repo includes [`test.glb`](test.glb) if you don't have one:
+For Claude Desktop, Cursor, and other clients with a config file, add this and restart the client. The first start takes a minute to download everything.
 
-   ```text
-   Please onboard this 3D model: /absolute/path/to/scandrop-mcp/test.glb
-   ```
+```json
+{
+  "mcpServers": {
+    "scandrop": {
+      "command": "uvx",
+      "args": ["--python", "3.12", "--from", "git+https://github.com/Janjs/scandrop-mcp", "scandrop-mcp"]
+    }
+  }
+}
+```
 
-4. Ask about the room:
+Then give your agent the path to a scan. If you don't have one, download [`test.glb`](test.glb).
 
-   ```text
-   Can a wheelchair get from the bed to the kitchen?
-   ```
+```text
+Onboard /path/to/test.glb. Where can I fit a bookshelf?
+```
 
-5. Open the link it gives you. The page shows your room in 3D and draws each answer in it.
+### Remote
 
-Scandrop reads the scan from your disk, so you don't need to attach it or set up a filesystem server.
+In Claude Code:
+
+```bash
+claude mcp add --transport http scandrop https://scandrop.janjs.dev/mcp
+```
+
+In Codex:
+
+```bash
+codex mcp add scandrop --url https://scandrop.janjs.dev/mcp
+```
+
+On claude.ai or in Claude Desktop, open Settings, then Connectors, and add a custom connector with the address `https://scandrop.janjs.dev/mcp`. Other clients that support remote MCP servers use the same address.
+
+Then ask your agent to load your scan.
+
+```text
+Load /path/to/my-room.glb into Scandrop. Where can I fit a bookshelf?
+```
+
+If your agent can't upload the file, it sends you to [the upload page](https://scandrop.janjs.dev/upload), which gives you a message to paste into the chat.
+
+The remote server has no accounts. Anyone with a room's ID or link can see its graph, but nobody can list rooms or download your scan. Updating the server can delete graphs before the 7 days are up.
 
 ## See it in 3D
 
-The MCP server runs a page at `http://127.0.0.1:7373/scenes/<scene_id>`, and the model gets the link with its results. If port 7373 is taken, Scandrop picks another one.
+Your agent gives you a link to a page that shows the room and draws each answer in it. Blue means an item fits or a route works. Red means it doesn't, or marks a spot that can't be reached. Measurements show as dimension lines.
 
-Blue means yes: an item fits, or a route works. Red means no, or marks a spot that can't be reached. Measurements show as dimension lines. The page updates as you ask more questions, and you can click an earlier question to see its answer again.
+The page updates as you ask more questions. Click an earlier question to see its answer again.
 
-The page works while your MCP client is running, and only on your computer. Your scan isn't uploaded, but the page loads its 3D library and font from the internet. To turn it off, set `SCANDROP_VIEWER=off`.
+Locally, the page is at `http://127.0.0.1:7373/scenes/<scene_id>`, or on another port if 7373 is taken. It works while your MCP client is running, and only on your computer. It loads its 3D library and font from the internet. To turn it off, set `SCANDROP_VIEWER=off`.
 
-## How it works
+On the remote server, it's at `https://scandrop.janjs.dev/scenes/<scene_id>`.
 
-1. **Import.** Scandrop loads the scan and samples points from its surfaces.
-2. **Find the room.** It detects the floor, traces its outline, and groups the points above it into obstacles. Each obstacle gets a bounding box and a guessed label: `bed`, `kitchen`, `table`, `storage`, or `unknown`.
-3. **Save.** It writes the result, called the scene graph, to `data/scenes/{scene_id}/v{version}/scene_graph.json`. Set `SCANDROP_DATA_DIR` to store scenes elsewhere.
-4. **Answer.** The placement tools test an object's footprint against the floor outline and the obstacles.
+## From scan to graph
 
-Labels come from size and position rules, so they can be wrong. Placement checks ignore height, so they won't tell you that a tall shelf hits a low ceiling. Routes treat the space under furniture as blocked. Doors aren't detected, so a route can't start from one unless you give the model a point.
+1. Scandrop loads the scan and samples points from its surfaces.
+2. It finds the floor and traces its outline.
+3. It groups the points above the floor into objects. Each one gets a bounding box and a guessed label: `bed`, `kitchen`, `table`, `storage`, or `unknown`.
+4. It saves the graph to `~/.scandrop/scenes/{scene_id}/v{version}/scene_graph.json`. If you run Scandrop from a clone, the folder is `data/scenes` instead. Set `SCANDROP_DATA_DIR` to use another one.
+
+Some limits to know about:
+
+- Labels come from size and position rules, so they can be wrong.
+- Placement checks ignore height. They won't tell you that a tall shelf hits a low ceiling.
+- Routes treat the space under furniture as blocked.
+- Scandrop doesn't detect doors, so a route can't start from one unless you give your agent a point.
 
 [How the server works](docs/how-scandrop-mcp-works.md) covers each step in detail.
 
 ## Web app
 
-The `web` folder has the site at [scandrop.janjs.dev](https://scandrop.janjs.dev/): a landing page, and a demo at `/demo` with a sample room and a chat panel.
+The `web` folder has the site at [scandrop.janjs.dev](https://scandrop.janjs.dev/): a landing page, a demo at `/demo` with a sample room and a chat panel, and the upload page for the remote server at `/upload`.
 
-After running `uv sync` in the repo root:
+You can upload your own scan in the demo. The server deletes it after measuring the room, and keeps the graph.
+
+After running `uv sync --python 3.12` in the repo root:
 
 ```bash
 cd web
@@ -80,7 +133,13 @@ pnpm install
 pnpm dev
 ```
 
-Then open `http://localhost:3000`. The chat uses Gemini, so set `GOOGLE_GENERATIVE_AI_API_KEY` in `web/.env.local`. See [web/README.md](web/README.md) for a walkthrough.
+Then open `http://localhost:3000`. To run the remote MCP server with it, at `http://localhost:3000/mcp`, use this in another terminal:
+
+```bash
+SCANDROP_PUBLIC_URL=http://localhost:3000 SCANDROP_DATA_DIR=data/hosted/scenes uv run python -m scandrop.remote
+```
+
+The chat uses Gemini, so set `GOOGLE_GENERATIVE_AI_API_KEY` in `web/.env.local`. See [web/README.md](web/README.md) for a walkthrough.
 
 ## MCP tools
 
@@ -88,7 +147,7 @@ All distances are in meters and Y is up. `size_m` is `[width, depth, height]`, p
 
 ### `onboard_scene`
 
-Imports a scan and returns its ID, status, summary, and a link to the 3D page. Start here.
+Imports a scan from your disk and returns its ID, status, summary, and a link to the 3D page. Start here. Local only.
 
 Input:
 
@@ -112,9 +171,29 @@ Output:
 }
 ```
 
+### `upload_scan`
+
+Says how to upload a scan: a `curl` command, or a page to do it on. Both give you a scene ID. Remote only.
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{
+  "command": "curl -T /path/to/scan.glb https://scandrop.janjs.dev/scenes",
+  "upload_page": "https://scandrop.janjs.dev/upload",
+  "privacy": "The scan is uploaded, measured and deleted. The room's outline and furniture sizes are kept for up to 7 days, and anyone with the scene ID can see them."
+}
+```
+
 ### `create_scene_from_gltf`
 
-Imports a scan and returns only its ID and version.
+Imports a scan and returns only its ID and version. Local only.
 
 Input:
 
@@ -130,7 +209,7 @@ Output:
 
 ### `list_scenes`
 
-Lists every imported scan, newest first.
+Lists every imported scan, newest first. Local only.
 
 Input:
 

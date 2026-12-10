@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,7 +57,10 @@ def _default_base_dir() -> Path:
         if not path.is_absolute():
             path = (_repo_root() / path).resolve()
         return path
-    return (_repo_root() / "data" / "scenes").resolve()
+    if (_repo_root() / "pyproject.toml").exists():
+        return (_repo_root() / "data" / "scenes").resolve()
+    # Installed as a package, so there's no repo to keep scenes in.
+    return Path.home() / ".scandrop" / "scenes"
 
 
 class FileSceneStore:
@@ -71,6 +75,8 @@ class FileSceneStore:
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
     def _scene_dir(self, scene_id: str) -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", scene_id):  # so an ID can't point outside base_dir
+            raise FileNotFoundError(f"Unknown scene_id: {scene_id}")
         return self.base_dir / scene_id
 
     def _manifest_path(self, scene_id: str) -> Path:
@@ -80,7 +86,7 @@ class FileSceneStore:
         return self._scene_dir(scene_id) / f"v{version}"
 
     def _generate_scene_id(self) -> str:
-        return uuid.uuid4().hex[:12]
+        return uuid.uuid4().hex
 
     def _load_manifest(self, scene_id: str) -> SceneManifestModel:
         manifest_path = self._manifest_path(scene_id)

@@ -6,26 +6,43 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const PATH = "/absolute/path/to/scandrop-mcp";
-const RUN = `uv run --project ${PATH} python -m scandrop.main`;
-const JSON_CONFIG = `{
-  "mcpServers": {
-    "scandrop": {
-      "command": "uv",
-      "args": ["run", "--project", "${PATH}", "python", "-m", "scandrop.main"]
-    }
-  }
-}`;
+const URL = "https://scandrop.janjs.dev/mcp";
+const PACKAGE = "git+https://github.com/Janjs/scandrop-mcp";
+const INSTALL = `uv tool install --python 3.12 ${PACKAGE}`;
 
-const CLIENTS = [
-  { name: "Claude Desktop", hint: "Add this to claude_desktop_config.json, then restart the app.", code: JSON_CONFIG },
-  { name: "Claude Code", hint: "Run this in your terminal.", code: `claude mcp add scandrop -- ${RUN}` },
-  { name: "Codex", hint: "Run this in your terminal.", code: `codex mcp add scandrop -- ${RUN}` },
-  { name: "Cursor", hint: "Add this to ~/.cursor/mcp.json.", code: JSON_CONFIG },
-  { name: "Other", hint: "Any client that runs local MCP servers over stdio can start it with this command.", code: RUN }
+const json = (server: object) => JSON.stringify({ mcpServers: { scandrop: server } }, null, 2);
+const LOCAL_JSON = json({ command: "uvx", args: ["--python", "3.12", "--from", PACKAGE, "scandrop-mcp"] });
+
+const OPTIONS = [
+  {
+    name: "Local",
+    about: "Your scans stay on your disk.",
+    clients: [
+      { name: "Claude Code", hint: "Run this in your terminal.", code: `${INSTALL} && claude mcp add scandrop -- scandrop-mcp` },
+      { name: "Claude Desktop", hint: "Add this to claude_desktop_config.json, then restart the app. The first start takes a minute to download everything.", code: LOCAL_JSON },
+      { name: "Codex", hint: "Run this in your terminal.", code: `${INSTALL} && codex mcp add scandrop -- scandrop-mcp` },
+      { name: "Cursor", hint: "Add this to ~/.cursor/mcp.json. The first start takes a minute to download everything.", code: LOCAL_JSON },
+      { name: "Other", hint: "Run the first line once. Then any client that runs local MCP servers over stdio can start it with the second.", code: `${INSTALL}\nscandrop-mcp` }
+    ],
+    scan: "Give your agent the path to a .glb or .gltf scan. Apps like Polycam export one from your phone.",
+    ask: "Onboard /path/to/my-room.glb. Where can I fit a bookshelf?"
+  },
+  {
+    name: "Remote",
+    about: "Nothing to install. Your scan is uploaded, measured, and deleted right away. We keep the room's outline and furniture sizes for up to 7 days.",
+    clients: [
+      { name: "Claude Code", hint: "Run this in your terminal.", code: `claude mcp add --transport http scandrop ${URL}` },
+      { name: "Claude", hint: "On claude.ai or in the desktop app, open Settings, then Connectors. Add a custom connector with this address.", code: URL },
+      { name: "Codex", hint: "Run this in your terminal.", code: `codex mcp add scandrop --url ${URL}` },
+      { name: "Cursor", hint: "Add this to ~/.cursor/mcp.json.", code: json({ url: URL }) },
+      { name: "Other", hint: "Add this address to any client that supports remote MCP servers.", code: URL }
+    ],
+    scan: "Ask your agent to load your .glb scan. If it can't upload the file itself, it gives you a page to do it on.",
+    ask: "Load /path/to/my-room.glb into Scandrop. Where can I fit a bookshelf?"
+  }
 ];
 
-function Code({ children }: { children: string }) {
+export function Code({ children }: { children: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -62,35 +79,52 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
+const TRIGGER = "data-[state=active]:bg-card focus-visible:ring-2 focus-visible:ring-ring";
+
 export function Install() {
   return (
-    <ol>
-      <Step n={1} title="Get Scandrop">
-        <p className="text-sm text-muted-foreground">
-          You need{" "}
-          <a className="underline underline-offset-2" href="https://docs.astral.sh/uv/">uv</a>.
-        </p>
-        <Code>{`git clone https://github.com/Janjs/scandrop-mcp.git\ncd scandrop-mcp\nuv sync --python 3.12`}</Code>
-      </Step>
-      <Step n={2} title="Connect your client">
-        <Tabs defaultValue={CLIENTS[0].name}>
-          <TabsList className="h-auto flex-wrap justify-start">
-            {CLIENTS.map((client) => (
-              <TabsTrigger key={client.name} value={client.name} className="data-[state=active]:bg-card">{client.name}</TabsTrigger>
-            ))}
-          </TabsList>
-          {CLIENTS.map((client) => (
-            <TabsContent key={client.name} value={client.name} className="mt-3 space-y-3">
-              <p className="text-sm text-muted-foreground">{client.hint}</p>
-              <Code>{client.code}</Code>
-            </TabsContent>
+    <Tabs defaultValue={OPTIONS[0].name}>
+      <div className="border-b px-6 py-5 md:px-10">
+        <TabsList aria-label="Where Scandrop runs">
+          {OPTIONS.map((option) => (
+            <TabsTrigger key={option.name} value={option.name} className={TRIGGER}>{option.name}</TabsTrigger>
           ))}
-        </Tabs>
-      </Step>
-      <Step n={3} title="Ask about your room">
-        <p className="text-sm text-muted-foreground">Point it at a .glb or .gltf scan. Apps like Polycam export one from your phone.</p>
-        <Code>Onboard /path/to/my-room.glb. Where can I fit a bookshelf?</Code>
-      </Step>
-    </ol>
+        </TabsList>
+      </div>
+      {OPTIONS.map((option) => (
+        <TabsContent key={option.name} value={option.name}>
+          <ol>
+            <Step n={1} title="Connect your client">
+              <p className="text-sm text-muted-foreground">
+                {option.about}
+                {option.name === "Remote" ? null : (
+                  <>
+                    {" "}You need{" "}
+                    <a className="underline underline-offset-2" href="https://docs.astral.sh/uv/">uv</a>.
+                  </>
+                )}
+              </p>
+              <Tabs defaultValue={option.clients[0].name}>
+                <TabsList className="h-auto flex-wrap justify-start" aria-label="MCP client">
+                  {option.clients.map((client) => (
+                    <TabsTrigger key={client.name} value={client.name} className={TRIGGER}>{client.name}</TabsTrigger>
+                  ))}
+                </TabsList>
+                {option.clients.map((client) => (
+                  <TabsContent key={client.name} value={client.name} className="mt-3 space-y-3">
+                    <p className="text-sm text-muted-foreground">{client.hint}</p>
+                    <Code>{client.code}</Code>
+                  </TabsContent>
+                ))}
+              </Tabs>
+            </Step>
+            <Step n={2} title="Ask about your room">
+              <p className="text-sm text-muted-foreground">{option.scan}</p>
+              <Code>{option.ask}</Code>
+            </Step>
+          </ol>
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }

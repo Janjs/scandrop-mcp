@@ -152,7 +152,7 @@ class FindFreeSpacesRequest(BaseModel):
     version: int | None = None
     size_m: Vec3
     clearance_m: float = 0.05
-    yaw_steps: int = 4
+    yaw_steps: int = Field(default=4, le=72)
     grid_step_m: float = 0.2
     max_results: int = 5
     near: str | None = None

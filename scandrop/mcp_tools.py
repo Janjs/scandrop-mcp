@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import functools
+import os
+from collections.abc import Callable
 from typing import Any
 
+import anyio.to_thread
 from mcp.server.fastmcp import FastMCP
 
 from scandrop.pipeline.import_gltf import create_scene_from_gltf
@@ -17,18 +21,52 @@ from scandrop.schemas import (
 from scandrop.store import FileSceneStore
 from scandrop.viewer import Viewer
 
+# Set on the hosted server, where scans are uploaded instead of read from disk.
+PUBLIC_URL = os.environ.get("SCANDROP_PUBLIC_URL", "").rstrip("/")
+
 store = FileSceneStore()
-viewer = Viewer(store)
+viewer = Viewer(store, PUBLIC_URL or None)
 mcp = FastMCP(
     "scandrop",
     instructions=(
-        "Scandrop answers questions about 3D room scans. Results include viewer_url, a page on the user's "
-        "computer that shows the room and draws each answer. Give the user that link the first time you "
+        "Scandrop answers questions about 3D room scans. "
+        + ("Call upload_scan to load one. " if PUBLIC_URL else "")
+        + "Results include viewer_url, a page that shows the room and draws each answer. "
+        "Give the user that link the first time you "
         "get it. The page updates itself, so don't repeat the link after that. Pass "
         "question, and item where there is one, so the page can label what it shows. Doors aren't detected, so "
         "ask the user where one is if it matters."
     ),
 )
+
+
+def _tool(name: str, local_only: bool = False) -> Callable[[Callable], Callable]:
+    """Register a tool. Local-only tools read this computer's disk or list its scenes, so they're never hosted."""
+
+    def register(function: Callable) -> Callable:
+        @functools.wraps(function)
+        async def run(*args: Any, **kwargs: Any) -> Any:
+            # On a thread, so one slow question doesn't hold up everyone else's.
+            return await anyio.to_thread.run_sync(functools.partial(function, *args, **kwargs))
+
+        if not (local_only and PUBLIC_URL):
+            mcp.tool(name=name)(run)
+        return function
+
+    return register
+
+
+def scene_overview(scene_id: str, version: int) -> dict[str, Any]:
+    """What the model needs to know about a scan that was just imported."""
+    status = store.get_status(scene_id=scene_id)
+    summary = store.get_summary(scene_id=scene_id, version=version)
+    return {
+        "scene_id": scene_id,
+        "version": version,
+        "status": status.model_dump(mode="json"),
+        "summary": summary.model_dump(mode="json"),
+        **({"viewer_url": url} if (url := viewer.url(scene_id)) else {}),
+    }
 
 
 def _show(scene_id: str, **check: Any) -> dict[str, str]:
@@ -100,14 +138,14 @@ def _show_placement(
     )
 
 
-@mcp.tool(name="create_scene_from_gltf")
+@_tool("create_scene_from_gltf", local_only=True)
 def tool_create_scene_from_gltf(path: str) -> dict[str, Any]:
     request = CreateSceneFromGltfRequest(path=path)
     scene_id, version = create_scene_from_gltf(path=request.path, store=store)
     return {"scene_id": scene_id, "version": version}
 
 
-@mcp.tool(name="onboard_scene")
+@_tool("onboard_scene", local_only=True)
 def tool_onboard_scene(path: str) -> dict[str, Any]:
     """
     One-step scene onboarding for chat UX.
@@ -115,36 +153,44 @@ def tool_onboard_scene(path: str) -> dict[str, Any]:
     """
     request = CreateSceneFromGltfRequest(path=path)
     scene_id, version = create_scene_from_gltf(path=request.path, store=store)
-    status = store.get_status(scene_id=scene_id)
-    summary = store.get_summary(scene_id=scene_id, version=version)
-    return {
-        "scene_id": scene_id,
-        "version": version,
-        "status": status.model_dump(mode="json"),
-        "summary": summary.model_dump(mode="json"),
-        **({"viewer_url": url} if (url := viewer.url(scene_id)) else {}),
-    }
+    return scene_overview(scene_id, version)
 
 
-@mcp.tool(name="get_processing_status")
+if PUBLIC_URL:
+
+    @_tool("upload_scan")
+    def tool_upload_scan() -> dict[str, str]:
+        """
+        How to load a .glb scan. Start here unless you already have a scene_id.
+        If you can run commands on the user's computer, run the command with the path to their scan.
+        Otherwise give the user the upload page, and ask for the scene ID it shows them.
+        """
+        return {
+            "command": f"curl -T /path/to/scan.glb {PUBLIC_URL}/scenes",
+            "upload_page": f"{PUBLIC_URL}/upload",
+            "privacy": "The scan is uploaded, measured and deleted. The room's outline and furniture sizes are kept for up to 7 days, and anyone with the scene ID can see them.",
+        }
+
+
+@_tool("get_processing_status")
 def tool_get_processing_status(scene_id: str) -> dict[str, Any]:
     status = store.get_status(scene_id=scene_id)
     return status.model_dump(mode="json")
 
 
-@mcp.tool(name="get_scene_summary")
+@_tool("get_scene_summary")
 def tool_get_scene_summary(scene_id: str, version: int | None = None) -> dict[str, Any]:
     summary = store.get_summary(scene_id=scene_id, version=version)
     return summary.model_dump(mode="json")
 
 
-@mcp.tool(name="get_scene_graph")
+@_tool("get_scene_graph")
 def tool_get_scene_graph(scene_id: str, version: int | None = None) -> dict[str, Any]:
     scene_graph = store.load_scene_graph(scene_id=scene_id, version=version)
     return scene_graph.model_dump(mode="json")
 
 
-@mcp.tool(name="find_free_spaces")
+@_tool("find_free_spaces")
 def tool_find_free_spaces(
     scene_id: str,
     size_m: tuple[float, float, float],
@@ -187,7 +233,7 @@ def tool_find_free_spaces(
     return {**result.model_dump(mode="json"), **link}
 
 
-@mcp.tool(name="check_fit")
+@_tool("check_fit")
 def tool_check_fit(
     scene_id: str,
     size_m: tuple[float, float, float],
@@ -222,7 +268,7 @@ def tool_check_fit(
     return {**result.model_dump(mode="json"), **link}
 
 
-@mcp.tool(name="measure")
+@_tool("measure")
 def tool_measure(
     scene_id: str,
     start: Target | None = None,
@@ -250,7 +296,7 @@ def tool_measure(
     return {**result.model_dump(mode="json", exclude_none=True), **link}
 
 
-@mcp.tool(name="find_path")
+@_tool("find_path")
 def tool_find_path(
     scene_id: str,
     start: Target,
@@ -295,7 +341,7 @@ def tool_find_path(
     return {**result.model_dump(mode="json", exclude_none=True), **link}
 
 
-@mcp.tool(name="find_reachable_floor")
+@_tool("find_reachable_floor")
 def tool_find_reachable_floor(
     scene_id: str,
     width_m: float = 0.35,
@@ -332,7 +378,7 @@ def tool_find_reachable_floor(
     return {**result.model_dump(mode="json"), **link}
 
 
-@mcp.tool(name="list_scenes")
+@_tool("list_scenes", local_only=True)
 def tool_list_scenes() -> list[dict[str, Any]]:
     scenes = store.list_scenes()
     return [entry.model_dump(mode="json") for entry in scenes]

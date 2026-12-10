@@ -4,6 +4,8 @@ The site at [scandrop.janjs.dev](https://scandrop.janjs.dev/), built with Next.j
 
 - `/` is the landing page.
 - `/demo` shows a sample room with a chat panel. You can also upload your own `.glb` or `.gltf` scan.
+- `/upload` is where people using the remote MCP server upload a scan.
+- `/mcp` and `/scenes` go to the remote MCP server. [The main README](../README.md#web-app) has the command to run it locally.
 
 ## Run it
 

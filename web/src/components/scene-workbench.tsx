@@ -20,7 +20,6 @@ import {
 type ImportResponse = {
   scene_id: string;
   version: number;
-  model_path?: string;
 };
 
 type SampleResponse = {
@@ -57,6 +56,10 @@ export function SceneWorkbench() {
   useEffect(() => {
     void loadSample();
   }, []);
+
+  useEffect(() => {
+    if (modelUrl?.startsWith("blob:")) return () => URL.revokeObjectURL(modelUrl);
+  }, [modelUrl]);
 
   const hasScene = Boolean(sceneId && modelUrl && sceneGraph && processingStage === "ready");
 
@@ -154,7 +157,7 @@ export function SceneWorkbench() {
       setSceneId(payload.scene_id);
       setPlacementCandidates(null);
     setMarks(null);
-      setModelUrl(payload.model_path ? `/api/model?path=${encodeURIComponent(payload.model_path)}` : undefined);
+      setModelUrl(URL.createObjectURL(file));
       setFileName(file.name);
       setProcessingStage("loading_scene");
       await loadScene(payload.scene_id);

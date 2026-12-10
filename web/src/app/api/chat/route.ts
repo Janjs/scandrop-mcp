@@ -26,7 +26,6 @@ export async function POST(request: Request): Promise<Response> {
       model: google("gemini-2.5-flash"),
       system: `You are Scandrop, a helpful AI spatial assistant. You help users understand 3D rooms: what fits, how big things are, and whether people or machines can get around. Try to answer concisely and natively without outputting raw JSON data when possible. Keep formatting simple.
 Never mention internal tool names, connector names, or implementation details in user-facing responses. Just explain outcomes.
-If the user provides a local .glb/.gltf path and asks to load/import/onboard a scene, call the one-step onboarding tool immediately.
 When a user asks about placing common furniture (e.g. bedside table, desk, TV stand, bookshelf, sofa, rug, coffee table etc.) without specifying exact dimensions, estimate typical real-world dimensions in meters from your training data and proceed to call the relevant tool immediately. Do NOT ask the user for dimensions of common furniture items — just use reasonable defaults and mention the assumed dimensions in your response.
 Objects in a room have simple labels: bed, kitchen, table, storage or unknown. Use the closest one, such as storage for a wardrobe.
 Answer measurement and route questions in one or two sentences, in meters or centimeters, without coordinates.
@@ -46,22 +45,6 @@ ${sceneId ? `The user is currently viewing the scene with ID: ${sceneId}` : "No 
       // Always end with an answer rather than another tool call.
       prepareStep: ({ stepNumber }) => (stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" } : {}),
       tools: {
-        onboard_scene: tool({
-          description: "Onboard a scene from a local .glb/.gltf path and return scene_id, version, processing status, and summary.",
-          inputSchema: z.object({
-            path: z.string().describe("Absolute local path to a .glb or .gltf file")
-          }),
-          execute: async (args) => {
-            return await callMcpTool("onboard_scene", args);
-          }
-        }),
-        list_scenes: tool({
-          description: "List all available scanned scenes in the workspace.",
-          inputSchema: z.object({}),
-          execute: async (args) => {
-            return await callMcpTool("list_scenes", args);
-          }
-        }),
         get_scene_summary: tool({
           description: "Get summary metrics for a specific scene, like floor area and obstacle count.",
           inputSchema: z.object({

@@ -59,7 +59,7 @@ COPY --from=web-builder /app/web/.next/standalone ./web/
 COPY --from=web-builder /app/web/.next/static ./web/.next/static
 COPY --from=web-builder /app/web/public ./web/public
 
-RUN mkdir -p /app/data/uploads /app/data/scenes
+RUN mkdir -p /app/data/uploads /app/data/scenes /var/lib/scandrop
 
 ENV NODE_ENV=production \
     PORT=3000 \
@@ -76,4 +76,6 @@ WORKDIR /app/web
 
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+# The site, and the hosted MCP server it forwards /mcp to. Hosted scenes stay out of /app, which the demo can read.
+# SCANDROP_PUBLIC_URL is only for the hosted server: the demo starts its own copy, which needs the local tools.
+CMD ["sh", "-c", "(while :; do SCANDROP_PUBLIC_URL=https://scandrop.janjs.dev SCANDROP_DATA_DIR=/var/lib/scandrop/scenes python -m scandrop.remote; sleep 2; done) & exec node server.js"]

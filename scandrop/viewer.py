@@ -25,8 +25,9 @@ MAX_CHECKS = 30
 
 
 class Viewer:
-    def __init__(self, store: FileSceneStore) -> None:
+    def __init__(self, store: FileSceneStore, public_url: str | None = None) -> None:
         self._store = store
+        self._public_url = public_url  # set when the hosted server serves the page instead
         self._lock = threading.Lock()
         self._checks: dict[str, list[dict[str, Any]]] = {}
         self._server: ThreadingHTTPServer | None = None
@@ -35,6 +36,8 @@ class Viewer:
         """Start the page if needed and return its address for this scene."""
         if os.environ.get("SCANDROP_VIEWER", "").lower() == "off":
             return None
+        if self._public_url:
+            return f"{self._public_url}/scenes/{scene_id}"
         with self._lock:
             if self._server is None:
                 self._server = self._start()
@@ -58,7 +61,7 @@ class Viewer:
         threading.Thread(target=server.serve_forever, name="scandrop-viewer", daemon=True).start()
         return server
 
-    def _state(self, scene_id: str) -> bytes:
+    def state(self, scene_id: str) -> bytes:
         graph = self._store.load_scene_graph(scene_id)
         source = self._store.get_source_path(scene_id)
         with self._lock:
@@ -95,7 +98,7 @@ def _make_handler(viewer: Viewer) -> type[BaseHTTPRequestHandler]:
             scene_id, resource = match.groups()
             try:
                 if resource == "/state":
-                    return self._send(200, "application/json", viewer._state(scene_id))
+                    return self._send(200, "application/json", viewer.state(scene_id))
                 if resource == "/model.glb":
                     return self._send(200, "model/gltf-binary", viewer._model(scene_id))
                 viewer._store.get_status(scene_id)

@@ -208,3 +208,14 @@ Results can be off by a cell or so.
 `scandrop/viewer.py` runs an HTTP server on a thread inside the MCP process, bound to `127.0.0.1`. It starts the first time a tool needs a link.
 
 The placement, measuring and route tools record each result with the viewer. `scandrop/viewer.html` asks for new results every second and draws them over the original scan, which is read from `source_path` in the scene manifest. If that file is gone, or the scene was imported before `source_path` existed, the page draws the floor and obstacle boxes instead.
+
+## 9) The Remote Server
+
+`scandrop/remote.py` serves the same tools over HTTP at `https://scandrop.janjs.dev/mcp`. It runs in the same container as the web app, which forwards `/mcp` and `/scenes` to it.
+
+- Scans arrive as `PUT /scenes`, so the tools that take a path on disk are left out. `list_scenes` is too, because anyone could use it to see everyone's rooms.
+- Each scan is imported in its own process, one at a time, and stopped after two minutes.
+- The scan is deleted as soon as it's imported. The 3D page draws boxes from the scene graph instead.
+- Scene graphs older than 7 days are deleted at the next upload.
+
+Scene graphs live in `/var/lib/scandrop`. Mount a volume there to keep them when the server is redeployed.

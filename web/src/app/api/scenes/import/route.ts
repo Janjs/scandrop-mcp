@@ -2,15 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { callMcpTool } from "@/lib/mcp";
 
 export const runtime = "nodejs";
-
-const jsonRequestSchema = z.object({
-  path: z.string().min(1)
-});
 
 function getRepoRoot(): string {
   return process.env.SCANDROP_REPO_ROOT ?? path.resolve(process.cwd(), "..");
@@ -43,30 +38,19 @@ async function saveUpload(file: File): Promise<string> {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  let savedPath: string | undefined;
   try {
-    const contentType = request.headers.get("content-type") ?? "";
-
-    if (contentType.includes("multipart/form-data")) {
-      const formData = await request.formData();
-      const file = formData.get("file");
-      if (!(file instanceof File)) {
-        return NextResponse.json({ error: "Missing uploaded file." }, { status: 400 });
-      }
-
-      const savedPath = await saveUpload(file);
-      const data = (await callMcpTool("create_scene_from_gltf", { path: savedPath })) as Record<string, unknown>;
-      return NextResponse.json({
-        ...data,
-        model_path: savedPath,
-        original_file_name: file.name
-      });
+    const file = (await request.formData()).get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "Missing uploaded file." }, { status: 400 });
     }
-
-    const payload = jsonRequestSchema.parse(await request.json());
-    const data = await callMcpTool("create_scene_from_gltf", { path: payload.path });
-    return NextResponse.json(data);
+    savedPath = await saveUpload(file);
+    return NextResponse.json(await callMcpTool("create_scene_from_gltf", { path: savedPath }));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to import scene";
     return NextResponse.json({ error: message }, { status: 400 });
+  } finally {
+    // The browser shows its own copy, so nobody's scan stays here to be found.
+    if (savedPath) await fs.rm(savedPath, { force: true });
   }
 }

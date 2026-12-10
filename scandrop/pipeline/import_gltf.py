@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import trimesh
 
-from scandrop.pipeline.stage_b import derive_scene_graph
 from scandrop.schemas import StageBParams
 from scandrop.store import FileSceneStore
 
@@ -16,7 +16,11 @@ def load_merged_mesh(path: str) -> trimesh.Trimesh:
     if source_path.suffix.lower() not in {".glb", ".gltf"}:
         raise ValueError("Input file must have .glb or .gltf extension")
 
-    loaded = trimesh.load(source_path, force="scene")
+    if source_path.suffix.lower() == ".glb":
+        # From memory, so a .glb can't pull in other files by naming them.
+        loaded = trimesh.load(io.BytesIO(source_path.read_bytes()), file_type="glb", force="scene")
+    else:
+        loaded = trimesh.load(source_path, force="scene")
     if isinstance(loaded, trimesh.Scene):
         if not loaded.geometry:
             raise ValueError("GLTF/GLB scene has no geometry")
@@ -43,6 +47,9 @@ def create_scene_from_gltf(
     params: StageBParams | None = None,
     scene_id: str | None = None,
 ) -> tuple[str, int]:
+    # Open3D takes half a minute to load the first time. Loading it at startup would make MCP clients give up.
+    from scandrop.pipeline.stage_b import derive_scene_graph
+
     scene_store = store or FileSceneStore()
     config = params or StageBParams()
     created_scene_id, version = scene_store.create_scene_version(

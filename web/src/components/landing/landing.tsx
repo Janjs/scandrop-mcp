@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { FloorPlan } from "./floor-plan";
+import { HowItWorks } from "./how-it-works";
 import { Install } from "./install";
 import { type Example, examples, heroExamples, obstacles } from "./sample";
 
@@ -17,7 +18,7 @@ const RoomView = dynamic(() => import("./room-view").then((module) => module.Roo
 const GITHUB = "https://github.com/Janjs/scandrop-mcp";
 
 const TOOLS = [
-  { title: "Load a scan", body: "Opens a .glb or .gltf file, then finds the floor and the furniture.", names: ["onboard_scene", "create_scene_from_gltf"] },
+  { title: "Load a scan", body: "Opens a .glb or .gltf file, then finds the floor and the furniture.", names: ["onboard_scene", "upload_scan"] },
   { title: "Read the room", body: "Returns the floor outline and every object, with positions and sizes in meters.", names: ["get_scene_graph", "get_scene_summary"] },
   { title: "Find a spot", body: "Searches the floor for places where an item of a given size fits.", names: ["find_free_spaces"] },
   { title: "Measure", body: "Gives the size of the room, or the gap between any two things in it.", names: ["measure"] },
@@ -65,11 +66,9 @@ function useScript() {
 function AgentWindow({ script, className }: { script: ReturnType<typeof useScript>; className?: string }) {
   const { item, question, typed, phase, playing, toggle } = script;
   return (
-    <div className={cn("overflow-hidden rounded-lg border bg-card font-mono text-[0.78125rem] leading-5 shadow-[0_18px_40px_-16px_rgb(20_32_31/0.35)]", className)}>
-      <div className="flex h-9 items-center gap-2 border-b px-3">
-        <span className="flex gap-1.5" aria-hidden>
-          {[0, 1, 2].map((dot) => <i key={dot} className="h-2.5 w-2.5 rounded-full bg-border" />)}
-        </span>
+    <div className={cn("border-x bg-card font-mono text-[0.78125rem] leading-5 shadow-[0_18px_40px_-16px_rgb(20_32_31/0.35)]", className)}>
+      <Edge />
+      <div className="flex h-9 items-center gap-2 border-b pl-4 pr-3">
         <span className="text-muted-foreground">your agent</span>
         <button
           type="button"
@@ -97,6 +96,7 @@ function AgentWindow({ script, className }: { script: ReturnType<typeof useScrip
           <p><span className={item.ok ? "text-brand" : "text-destructive"}>● </span>{item.answer}</p>
         ) : null}
       </div>
+      <Edge />
     </div>
   );
 }
@@ -194,7 +194,8 @@ export function Landing() {
             </div>
 
             <div className="relative mt-8">
-              <div className="overflow-hidden rounded-xl border bg-muted shadow-[0_30px_70px_-34px_rgb(20_32_31/0.45)]">
+              <div className="border-x bg-muted shadow-[0_30px_70px_-34px_rgb(20_32_31/0.45)]">
+                <Edge />
                 <div className="flex h-11 items-center justify-between border-b bg-card px-4 text-sm">
                   <span className="font-medium">room.glb</span>
                   <span className="text-muted-foreground">{obstacles.length} objects found</span>
@@ -202,6 +203,7 @@ export function Landing() {
                 <div className="h-[20.625rem] sm:h-[28.75rem] md:h-[33.75rem] md:pl-[22%]">
                   <RoomView example={script.phase === 2 ? script.item : null} still={script.still} />
                 </div>
+                <Edge />
               </div>
               <AgentWindow script={script} className="relative z-10 mx-3 -mt-6 md:absolute md:-left-6 md:bottom-[-1.75rem] md:m-0 md:w-[25rem]" />
             </div>
@@ -212,6 +214,12 @@ export function Landing() {
               <Edge />
               <SectionTitle title="See it in action" body="This is the plan Scandrop measured from the room above. Pick a question to see the answer." />
               <InAction />
+            </section>
+
+            <section id="how-it-works" className="scroll-mt-4" aria-label="How it works">
+              <Edge />
+              <SectionTitle title="How it works" body="Scandrop turns a 3D scan into a graph your agent can read." />
+              <HowItWorks />
             </section>
 
             <section aria-label="Tools">
@@ -230,7 +238,7 @@ export function Landing() {
 
             <section id="install" className="scroll-mt-4" aria-label="Install">
               <Edge />
-              <SectionTitle title="Install it" body="Scandrop runs on your computer and reads scans from your disk." />
+              <SectionTitle title="Install it" body="Run it locally, or use the remote server with nothing to install." />
               <div className="border-t"><Install /></div>
               <Edge />
             </section>
