@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Braces, Loader2, Plus, RefreshCcw, UploadCloud } from "lucide-react";
 
-import type { PlacementCandidate, SceneGraph, SceneSummary } from "@/lib/types";
+import type { Marks, PlacementCandidate, SceneGraph, SceneSummary } from "@/lib/types";
 import { ChatPanel } from "@/components/chat-panel";
 import { ModelViewer } from "@/components/model-viewer";
 import { SpatialViewer } from "@/components/spatial-viewer";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +23,13 @@ type ImportResponse = {
   model_path?: string;
 };
 
+type SampleResponse = {
+  scene_id: string;
+  version: number;
+  summary: SceneSummary;
+  graph: SceneGraph;
+};
+
 type ProcessingStage = "idle" | "uploading" | "processing" | "loading_scene" | "ready" | "error";
 
 function isSupportedModelFile(file: File): boolean {
@@ -34,40 +40,49 @@ function isSupportedModelFile(file: File): boolean {
 export function SceneWorkbench() {
   const [chatResetToken, setChatResetToken] = useState(0);
   const [sceneId, setSceneId] = useState<string | null>(null);
-  const [version, setVersion] = useState<number | null>(null);
-  const [uploadedModelPath, setUploadedModelPath] = useState<string | null>(null);
+  const [modelUrl, setModelUrl] = useState<string | undefined>();
+  const [fileName, setFileName] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [summary, setSummary] = useState<SceneSummary | null>(null);
   const [sceneGraph, setSceneGraph] = useState<SceneGraph | null>(null);
   const [placementCandidates, setPlacementCandidates] = useState<PlacementCandidate[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [marks, setMarks] = useState<Marks | null>(null);
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [processingStage, setProcessingStage] = useState<ProcessingStage>("idle");
+  const [processingStage, setProcessingStage] = useState<ProcessingStage>("loading_scene");
   const [viewMode, setViewMode] = useState<"model" | "spatial">("model");
   const [jsonOpen, setJsonOpen] = useState(false);
 
   useEffect(() => {
-    // try formatting string
-    fetch("/test.glb")
-      .then(async (res) => {
-        if (!res.ok) return;
-        const blob = await res.blob();
-        const file = new File([blob], "test.glb", { type: "model/gltf-binary" });
-        setFile(file);
-      })
-      .catch((err) => console.error("Failed to default model on load", err));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadSample();
   }, []);
 
-  const modelUrl = useMemo(() => {
-    if (!uploadedModelPath) {
-      return undefined;
-    }
-    return `/api/model?path=${encodeURIComponent(uploadedModelPath)}`;
-  }, [uploadedModelPath]);
+  const hasScene = Boolean(sceneId && modelUrl && sceneGraph && processingStage === "ready");
 
-  const hasUploadedScene = Boolean(sceneId && uploadedModelPath && sceneGraph && processingStage === "ready");
+  async function loadSample(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    setProcessingStage("loading_scene");
+    try {
+      const response = await fetch("/api/scenes/sample", { method: "POST" });
+      if (!response.ok) {
+        throw new Error("Couldn't load the sample room. Upload a scan instead.");
+      }
+      const sample = (await response.json()) as SampleResponse;
+      setSummary(sample.summary);
+      setSceneGraph(sample.graph);
+      setSceneId(sample.scene_id);
+      setFileName("sample room");
+      setModelUrl("/sample/room.glb");
+      setProcessingStage("ready");
+    } catch (err) {
+      setProcessingStage("error");
+      setError(err instanceof Error ? err.message : "Couldn't load the sample room.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function setFile(file: File | null): void {
     if (!file) {
@@ -86,9 +101,9 @@ export function SceneWorkbench() {
   function resetScene(): void {
     setChatResetToken((value) => value + 1);
     setPlacementCandidates(null);
+    setMarks(null);
     setSceneId(null);
-    setVersion(null);
-    setUploadedModelPath(null);
+    setModelUrl(undefined);
     setSelectedFile(null);
     setSummary(null);
     setSceneGraph(null);
@@ -138,8 +153,9 @@ export function SceneWorkbench() {
       const payload = (await response.json()) as ImportResponse;
       setSceneId(payload.scene_id);
       setPlacementCandidates(null);
-      setVersion(payload.version);
-      setUploadedModelPath(payload.model_path ?? null);
+    setMarks(null);
+      setModelUrl(payload.model_path ? `/api/model?path=${encodeURIComponent(payload.model_path)}` : undefined);
+      setFileName(file.name);
       setProcessingStage("loading_scene");
       await loadScene(payload.scene_id);
       setProcessingStage("ready");
@@ -170,9 +186,9 @@ export function SceneWorkbench() {
   }
 
   const stageItems: Array<{ id: ProcessingStage; label: string }> = [
-    { id: "uploading", label: "Uploading file" },
-    { id: "processing", label: "Processing geometry" },
-    { id: "loading_scene", label: "Loading scene data" }
+    { id: "uploading", label: "Uploading the scan" },
+    { id: "processing", label: "Finding the floor and furniture" },
+    { id: "loading_scene", label: "Loading the result" }
   ];
 
   function isStageDone(stage: ProcessingStage): boolean {
@@ -181,106 +197,50 @@ export function SceneWorkbench() {
   }
 
   return (
-    <main className="h-dvh overflow-hidden bg-muted/30">
-      <div className="grid h-full overflow-hidden border bg-background lg:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="flex min-h-0 flex-col border-r">
-          <header className="flex h-16 items-center justify-between border-b px-4 md:px-6">
-            <div className="flex items-center gap-3">
-              <div className="text-lg font-semibold">Scandrop</div>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span>{summary ? `Scan v${version ?? 1} · ${summary.floor_area_m2.toFixed(1)} m²` : "No scan imported"}</span>
-                {sceneId ? <Badge variant="secondary">scene {sceneId}</Badge> : null}
-                {version ? <Badge variant="outline">v{version}</Badge> : null}
-                {summary ? <Badge variant="outline">{summary.obstacle_count} obstacles</Badge> : null}
-              </div>
-            </div>
-            {hasUploadedScene ? (
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="outline" onClick={resetScene}>
-                  <Plus className="h-4 w-4" />
-                  New Scene
-                </Button>
-                <Button size="sm" variant="outline" disabled={busy || !sceneId} onClick={() => void refreshScene()}>
-                  <RefreshCcw className="h-4 w-4" />
-                  Refresh
-                </Button>
-              </div>
+    <main className="paper flex h-dvh flex-col gap-3 overflow-hidden p-3 md:gap-4 md:p-5">
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-3">
+          <Link href="/" className="text-lg font-semibold tracking-tight">
+            Scandrop
+          </Link>
+          <span className="truncate text-sm text-muted-foreground">Demo</span>
+        </div>
+        {hasScene ? (
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="bg-card" onClick={resetScene}>
+              <Plus className="h-4 w-4" />
+              Upload a scan
+            </Button>
+            <Button size="icon-sm" variant="outline" className="bg-card" aria-label="Reload scene" disabled={busy} onClick={() => void refreshScene()}>
+              <RefreshCcw className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : null}
+      </header>
+
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl border bg-card shadow-[0_24px_60px_-30px_rgb(20_32_31/0.35)] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-1">
+        <section className="flex min-h-0 min-w-0 flex-col" aria-label="Room">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b px-4 text-sm">
+            <span className="truncate font-medium">{hasScene ? fileName : "No room loaded"}</span>
+            {hasScene && summary ? (
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {summary.floor_area_m2.toFixed(1)} m², {summary.obstacle_count} objects found
+              </span>
             ) : null}
-          </header>
+          </div>
 
-          <div className="flex min-h-0 flex-1">
-            {!hasUploadedScene ? (
-              <Card className="flex min-h-0 flex-1 flex-col rounded-none border-0 shadow-none">
-                <CardContent className="flex min-h-0 flex-1 flex-col justify-center space-y-6 p-6">
-                  <div
-                    className={`relative flex min-h-0 flex-1 flex-col items-center justify-center rounded-md border-2 border-dashed p-8 text-center ${dragActive ? "border-primary bg-accent/30" : "border-border bg-muted/30"}`}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      setDragActive(true);
-                    }}
-                    onDragLeave={() => setDragActive(false)}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      setDragActive(false);
-                      const dropped = event.dataTransfer.files?.[0];
-                      if (dropped) {
-                        setFile(dropped);
-                      }
-                    }}
-                  >
-                    <input
-                      type="file"
-                      accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
-                      className="absolute inset-0 cursor-pointer opacity-0"
-                      onChange={(event) => {
-                        setFile(event.target.files?.[0] ?? null);
-                        event.currentTarget.value = "";
-                      }}
-                    />
-                    <UploadCloud className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-                    <p className="text-base font-medium">Drop a GLB/GLTF file here</p>
-                    <p className="mt-1 text-sm text-muted-foreground">or click anywhere to choose one from your computer</p>
-                    <p className="mt-3 text-sm text-muted-foreground">{selectedFile ? `Selected: ${selectedFile.name}` : "No file selected"}</p>
-
-                    {busy || processingStage === "error" ? (
-                      <div className="mt-6 w-full max-w-lg rounded-md border bg-background/90 p-4 text-left backdrop-blur">
-                        <div className="mb-3 flex items-center gap-2 text-sm">
-                          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                          <span className="font-medium">{busy ? "Preparing scene..." : "Processing failed"}</span>
-                        </div>
-                        <div className="space-y-2">
-                          {stageItems.map((item) => {
-                            const active = processingStage === item.id;
-                            const done = isStageDone(item.id);
-                            return (
-                              <div className="flex items-center gap-2 text-sm" key={item.id}>
-                                <div
-                                  className={`h-2.5 w-2.5 rounded-full ${active ? "bg-primary" : done ? "bg-foreground/70" : "bg-muted-foreground/30"
-                                    }`}
-                                />
-                                <span className={active ? "font-medium text-foreground" : "text-muted-foreground"}>{item.label}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {error ? <div className="mt-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
-                      </div>
-                    ) : null}
-                  </div>
-                </CardContent>
-              </Card>
-            ) : (
-              <Card className="relative flex min-h-0 flex-1 flex-col rounded-none border-0 shadow-none">
-                <CardContent className="relative flex min-h-0 flex-1 flex-col p-0">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {hasScene ? (
+              <>
                   {/* Active viewer */}
                   {viewMode === "model" ? (
-                    <ModelViewer modelUrl={modelUrl} placements={placementCandidates} className="h-full w-full rounded-none border-0" />
+                    <ModelViewer modelUrl={modelUrl} placements={placementCandidates} marks={marks} floorY={sceneGraph ? -sceneGraph.room.floor_plane.d / sceneGraph.room.floor_plane.normal[1] : 0} className="h-full w-full rounded-none border-0" />
                   ) : (
                     <SpatialViewer sceneGraph={sceneGraph} className="h-full w-full rounded-none border-0" />
                   )}
 
                   {/* Overlay toggle */}
-                  <div className="absolute left-3 bottom-3 z-10 flex items-center gap-1 rounded-lg border bg-background/90 p-1 shadow-md backdrop-blur">
+                  <div className="absolute left-3 bottom-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-md backdrop-blur">
                     <button
                       onClick={() => setViewMode("model")}
                       className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${viewMode === "model"
@@ -303,7 +263,7 @@ export function SceneWorkbench() {
                     <button
                       onClick={() => setJsonOpen(true)}
                       className="rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      title="View JSON"
+                      title="View scene graph" aria-label="View scene graph"
                     >
                       <Braces className="h-3.5 w-3.5" />
                     </button>
@@ -313,25 +273,90 @@ export function SceneWorkbench() {
                   <Dialog open={jsonOpen} onOpenChange={setJsonOpen}>
                     <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
                       <DialogHeader>
-                        <DialogTitle>Scene Graph JSON</DialogTitle>
-                        <DialogDescription>Raw scene graph data for the current scan.</DialogDescription>
+                        <DialogTitle>Scene graph</DialogTitle>
+                        <DialogDescription>What the model sees instead of the 3D file.</DialogDescription>
                       </DialogHeader>
                       <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted/30 p-4">
                         <pre className="text-xs leading-5 text-foreground">{JSON.stringify(sceneGraph, null, 2)}</pre>
                       </div>
                     </DialogContent>
                   </Dialog>
-                </CardContent>
-              </Card>
+              </>
+            ) : (
+              <div className="flex min-h-0 flex-1 p-4">
+                <div
+                  className={`relative flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center ${dragActive ? "border-brand bg-brand/5" : "border-input bg-muted"}`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (!busy) setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragActive(false);
+                    const dropped = event.dataTransfer.files?.[0];
+                    if (dropped && !busy) setFile(dropped);
+                  }}
+                >
+                  {busy ? (
+                    <div className="space-y-2 text-left text-sm" role="status">
+                      {selectedFile ? (
+                        stageItems.map((item) => {
+                          const active = processingStage === item.id;
+                          return (
+                            <div className="flex items-center gap-2" key={item.id}>
+                              <Loader2 className={active ? "h-4 w-4 animate-spin text-brand" : "h-4 w-4 opacity-0"} />
+                              <span className={active ? "font-medium" : "text-muted-foreground"}>
+                                {item.label}
+                                {isStageDone(item.id) ? ", done" : ""}
+                              </span>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin text-brand" />
+                          Loading the sample room
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <input
+                        type="file"
+                        accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+                        aria-label="Choose a GLB or glTF scan"
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                        onChange={(event) => {
+                          setFile(event.target.files?.[0] ?? null);
+                          event.currentTarget.value = "";
+                        }}
+                      />
+                      <UploadCloud className="mb-3 h-7 w-7 text-muted-foreground" />
+                      <p className="font-medium">Drop a .glb or .gltf scan here</p>
+                      <p className="mt-1 text-sm text-muted-foreground">or click to choose one</p>
+                      {error ? (
+                        <p role="alert" className="mt-4 rounded-md border border-destructive/30 bg-card px-3 py-2 text-sm text-destructive">
+                          {error}
+                        </p>
+                      ) : null}
+                      <Button size="sm" variant="outline" className="relative mt-5 bg-card" onClick={() => void loadSample()}>
+                        Use the sample room
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </section>
 
-        <section className="min-h-0">
+        <section className="min-h-0 border-t lg:border-l lg:border-t-0" aria-label="Chat">
           <ChatPanel
             sceneId={sceneId}
             chatResetToken={chatResetToken}
             onFindFreeSpacesCandidates={setPlacementCandidates}
+            onMarks={setMarks}
           />
         </section>
       </div>

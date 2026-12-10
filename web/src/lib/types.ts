@@ -11,6 +11,15 @@ export type PlacementCandidate = {
   render_mode?: "box" | "plane";
 };
 
+/** What a measurement or route draws on the floor. */
+export type Marks = {
+  ok: boolean;
+  lines: number[][][];
+  areas: number[][][];
+  /** Width of whatever travels the route. Without it, lines are drawn as dimensions. */
+  lineWidth?: number;
+};
+
 export type SceneGraph = {
   units: "meters";
   room: {

@@ -45,7 +45,10 @@ def create_scene_from_gltf(
 ) -> tuple[str, int]:
     scene_store = store or FileSceneStore()
     config = params or StageBParams()
-    created_scene_id, version = scene_store.create_scene_version(scene_id=scene_id)
+    created_scene_id, version = scene_store.create_scene_version(
+        scene_id=scene_id,
+        source_path=str(Path(path).expanduser().resolve()),
+    )
 
     try:
         mesh = load_merged_mesh(path)

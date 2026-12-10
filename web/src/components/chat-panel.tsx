@@ -10,7 +10,7 @@ import {
   ConversationContent,
   ConversationScrollButton
 } from "@/components/ai-elements/conversation";
-import { Message, MessageContent } from "@/components/ai-elements/message";
+import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import {
   PromptInput,
   PromptInputBody,
@@ -19,7 +19,6 @@ import {
   PromptInputTextarea
 } from "@/components/ai-elements/prompt-input";
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -28,19 +27,20 @@ import {
   TooltipTrigger
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import type { PlacementCandidate } from "@/lib/types";
+import type { Marks, PlacementCandidate } from "@/lib/types";
 
 type ChatPanelProps = {
   sceneId: string | null;
   chatResetToken?: number;
   onFindFreeSpacesCandidates?: (candidates: PlacementCandidate[] | null) => void;
+  onMarks?: (marks: Marks | null) => void;
 };
 
 const DEFAULT_PROMPTS = [
-  "Where is the best place to put a TV?",
-  "Where do I fit a bedside table by this bed?",
-  "Where can I fit a 1.2x0.7x0.8m desk with 0.2m clearance?",
-  "Can you check if a 2x1.5m rug fits in the room?"
+  "Is there room for a sofa?",
+  "Can a wheelchair get from the bed to the kitchen?",
+  "What will my robot vacuum miss?",
+  "How much flooring do I need?"
 ];
 
 type ToolLikePart = {
@@ -75,29 +75,6 @@ function extractSizeFromFindFreeSpacesInput(input: unknown): [number, number, nu
     return [size[0], size[1], size[2]];
   }
 
-  const width = typeof obj.width === "number" ? obj.width : undefined;
-  const depth = typeof obj.depth === "number" ? obj.depth : undefined;
-  const length = typeof obj.length === "number" ? obj.length : undefined;
-  const height = typeof obj.height === "number" ? obj.height : undefined;
-  if (width !== undefined && (depth !== undefined || length !== undefined) && height !== undefined) {
-    return [width, depth ?? length!, height];
-  }
-
-  const bbx = typeof obj.bounding_box_x === "number" ? obj.bounding_box_x : undefined;
-  const bby = typeof obj.bounding_box_y === "number" ? obj.bounding_box_y : undefined;
-  const bbz = typeof obj.bounding_box_z === "number" ? obj.bounding_box_z : undefined;
-  if (bbx !== undefined && bby !== undefined && bbz !== undefined) {
-    return [bbx, bby, bbz];
-  }
-
-  const bbw = typeof obj.bounding_box_width === "number" ? obj.bounding_box_width : undefined;
-  const bbd = typeof obj.bounding_box_depth === "number" ? obj.bounding_box_depth : undefined;
-  const bbl = typeof obj.bounding_box_length === "number" ? obj.bounding_box_length : undefined;
-  const bbh = typeof obj.bounding_box_height === "number" ? obj.bounding_box_height : undefined;
-  if ((bbw !== undefined || bbd !== undefined || bbl !== undefined) && bbh !== undefined) {
-    return [bbw ?? bbd ?? bbl!, bbd ?? bbl ?? bbw!, bbh];
-  }
-
   return undefined;
 }
 
@@ -107,9 +84,6 @@ function extractClearanceFromFindFreeSpacesInput(input: unknown): number | undef
   }
   const obj = input as Record<string, unknown>;
   if (typeof obj.clearance_m === "number") return obj.clearance_m;
-  if (typeof obj.clearance === "number") return obj.clearance;
-  if (typeof obj.clearance_dist === "number") return obj.clearance_dist;
-  if (typeof obj.clearance_distance === "number") return obj.clearance_distance;
   return undefined;
 }
 
@@ -183,6 +157,37 @@ function extractFindFreeSpacesCandidates(messages: Array<{ role: string; parts?:
         })
         .filter((candidate): candidate is PlacementCandidate => candidate !== null);
       return parsed.length > 0 ? parsed : null;
+    }
+  }
+  return undefined;
+}
+
+/** Marks for the latest finished answer. null means the latest answer draws none, undefined that there's none yet. */
+function extractMarks(messages: Array<{ role: string; parts?: ToolLikePart[] }>): Marks | null | undefined {
+  const parts = messages.flatMap((message) => (message.role === "assistant" ? (message.parts ?? []) : []));
+  for (const part of parts.reverse()) {
+    if (part.state !== "output-available" || !part.output || typeof part.output !== "object") {
+      continue;
+    }
+    const output = part.output as Record<string, unknown>;
+    switch (part.type) {
+      case "tool-find_free_spaces":
+      case "tool-check_fit":
+        return null;
+      case "tool-measure": {
+        const points = (output.points_xz ?? []) as number[][];
+        return { ok: true, lines: points.length > 1 ? [points] : [], areas: [] };
+      }
+      case "tool-find_path": {
+        const path = (output.path_xz ?? []) as number[][];
+        const asked = (part.input as { width_m?: number } | undefined)?.width_m ?? 0.6;
+        const ok = output.ok === true;
+        return { ok, lines: path.length > 1 ? [path] : [], areas: [], lineWidth: ok ? asked : (output.widest_m as number) };
+      }
+      case "tool-find_reachable_floor": {
+        const missed = (output.missed ?? []) as Array<{ outline_xz: number[][] }>;
+        return { ok: missed.length === 0, lines: [], areas: missed.map((spot) => spot.outline_xz) };
+      }
     }
   }
   return undefined;
@@ -262,9 +267,9 @@ function ToolInvocationBlock({ part }: { part: ToolLikePart }) {
       className={cn(
         "rounded-md border text-xs",
         hasError
-          ? "border-red-500/30 bg-red-500/5 text-red-600 dark:text-red-400"
+          ? "border-destructive/30 bg-destructive/5 text-destructive"
           : isDone
-            ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400"
+            ? "border-brand/25 bg-brand/5 text-brand"
             : "border-border/50 bg-muted/30 text-muted-foreground"
       )}
     >
@@ -308,7 +313,7 @@ function ToolInvocationBlock({ part }: { part: ToolLikePart }) {
               <pre
                 className={cn(
                   "overflow-x-auto rounded px-2 py-1.5 text-[11px] whitespace-pre-wrap break-words",
-                  hasError ? "bg-red-500/10" : "bg-muted/50"
+                  hasError ? "bg-destructive/10" : "bg-muted/50"
                 )}
               >
                 {part.errorText ?? formatToolPayload(part.output)}
@@ -326,7 +331,7 @@ function isToolPart(part: ToolLikePart): boolean {
   return part.type.startsWith("tool-") || part.type === "dynamic-tool";
 }
 
-export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandidates }: ChatPanelProps) {
+export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandidates, onMarks }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
   const transport = useMemo(
     () =>
@@ -353,25 +358,25 @@ export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandida
     }
   }, [messages, onFindFreeSpacesCandidates]);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col border-l">
-      <header className="flex h-16 items-center justify-between border-b px-4">
-        <div>
-          <p className="text-base font-semibold">Spatial Assistant</p>
-          <p className="text-sm text-muted-foreground">Ask about your room layout</p>
-        </div>
-        <Badge variant={sceneId ? "default" : "secondary"}>{sceneId ? "Connected" : "No Scene"}</Badge>
-      </header>
+  useEffect(() => {
+    const marks = extractMarks(messages as Array<{ role: string; parts?: ToolLikePart[] }>);
+    if (marks === undefined) return;
+    onMarks?.(marks);
+    // Only the latest answer is drawn.
+    if (marks) onFindFreeSpacesCandidates?.(null);
+  }, [messages, onFindFreeSpacesCandidates, onMarks]);
 
+  return (
+    <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1">
         <Conversation className="min-h-0 h-full">
           <ConversationContent className={messages.length === 0 ? "h-full justify-end" : undefined}>
             {messages.length === 0 ? (
-              <div className="flex h-full w-full items-center justify-center">
+              <div className="flex h-full w-full items-end">
                 <div>
                   <div className="mb-3">
-                    <p className="font-semibold text-base">No messages yet</p>
-                    <p className="text-muted-foreground text-sm">Try one of the suggestions below to start.</p>
+                    <p className="font-semibold text-base">What do you want to know?</p>
+                    <p className="text-muted-foreground text-sm">Ask anything about the room, or start with one of these.</p>
                   </div>
                   <Suggestions>
                     {DEFAULT_PROMPTS.map((prompt) => (
@@ -443,7 +448,9 @@ export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandida
                       const text = (part as { text?: string }).text?.trim();
                       if (!text) return null;
                       return (
-                        <MessageContent key={`text-${index}`}>{text}</MessageContent>
+                        <MessageContent key={`text-${index}`}>
+                          <MessageResponse>{text}</MessageResponse>
+                        </MessageContent>
                       );
                     }
 
@@ -466,7 +473,7 @@ export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandida
 
             {status === "error" && error && (
               <Message from="assistant" key="assistant-error">
-                <MessageContent className="text-red-700">
+                <MessageContent className="text-destructive">
                   {error.message || "Chat request failed."}
                 </MessageContent>
               </Message>
@@ -487,6 +494,7 @@ export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandida
                     setMessages([]);
                     setDraft("");
                     onFindFreeSpacesCandidates?.(null);
+                    onMarks?.(null);
                   }}
                 >
                   <MessageSquarePlus className="h-4 w-4" />
@@ -520,7 +528,7 @@ export function ChatPanel({ sceneId, chatResetToken = 0, onFindFreeSpacesCandida
             <PromptInputTextarea
               disabled={!sceneId}
               onChange={(event) => setDraft(event.currentTarget.value)}
-              placeholder={sceneId ? "Ask about your space..." : "Load a scene to ask..."}
+              placeholder={sceneId ? "Ask about the room..." : "Load a room to ask..."}
               value={draft}
             />
           </PromptInputBody>

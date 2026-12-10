@@ -26,15 +26,15 @@ function polygonToShape(points: Array<[number, number]>, centerX: number, center
 function semanticColor(label?: string): string {
   switch (label) {
     case "bed":
-      return "#93c5fd";
+      return "#a9c4f0";
     case "kitchen":
-      return "#fca5a5";
+      return "#efb3a4";
     case "table":
-      return "#86efac";
+      return "#b4d3b2";
     case "storage":
-      return "#c4b5fd";
+      return "#dfc5a0";
     default:
-      return "#d1d5db";
+      return "#cfd8da";
   }
 }
 
@@ -89,7 +89,7 @@ export function SpatialViewer({ sceneGraph, className }: SpatialViewerProps) {
     return (
       <div
         className={cn(
-          "flex min-h-0 flex-1 items-center justify-center rounded-lg border border-dashed bg-white text-sm text-muted-foreground",
+          "flex min-h-0 flex-1 items-center justify-center rounded-lg border border-dashed bg-card text-sm text-muted-foreground",
           className
         )}
       >
@@ -101,15 +101,15 @@ export function SpatialViewer({ sceneGraph, className }: SpatialViewerProps) {
   return (
     <div className={cn("relative flex min-h-0 flex-1 overflow-hidden rounded-lg border", className)}>
       <Canvas camera={{ position: [0, 10, 0.01], fov: 48 }} style={{ height: "100%", width: "100%" }}>
-        <color attach="background" args={["#ffffff"]} />
+        <color attach="background" args={["#f6f8f8"]} />
         <ambientLight intensity={0.9} />
         <directionalLight position={[4, 10, 8]} intensity={1.5} />
 
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
           <shapeGeometry args={[geometry.floorShape]} />
-          <meshStandardMaterial color="#e5e7eb" transparent opacity={0.7} />
+          <meshStandardMaterial color="#ffffff" transparent opacity={0.9} />
         </mesh>
-        <Line points={[...geometry.floorPath, geometry.floorPath[0]]} color="#9ca3af" lineWidth={1.5} />
+        <Line points={[...geometry.floorPath, geometry.floorPath[0]]} color="#14201f" lineWidth={1.5} />
 
         {geometry.obstacleShapes.map((obstacle, idx) => (
           <group key={obstacle.id}>
@@ -131,11 +131,11 @@ export function SpatialViewer({ sceneGraph, className }: SpatialViewerProps) {
           </group>
         ))}
 
-        <gridHelper args={[geometry.gridSize, geometry.gridSize * 2, "#e5e7eb", "#f3f4f6"]} />
+        <gridHelper args={[geometry.gridSize, geometry.gridSize * 2, "#dfe5e6", "#e9eeee"]} />
         <OrbitControls makeDefault enableRotate={false} maxPolarAngle={0.001} minPolarAngle={0.001} />
       </Canvas>
-      <div className="pointer-events-none absolute left-3 top-3 rounded-md border bg-white/85 px-3 py-2 text-xs shadow-sm backdrop-blur">
-        <div className="font-medium text-foreground">Detected semantics</div>
+      <div className="pointer-events-none absolute left-3 top-3 rounded-md border bg-card/90 px-3 py-2 text-xs shadow-sm backdrop-blur">
+        <div className="font-medium text-foreground">Detected in the scan</div>
         <div className="mt-1 space-y-0.5 text-muted-foreground">
           {Object.entries(geometry.semanticCounts).length === 0 ? (
             <div>none</div>

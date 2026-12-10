@@ -1,0 +1,21 @@
+{
+  "dbscan_eps_m": 0.18,
+  "dbscan_min_points": 40,
+  "floor_alpha": 1.2,
+  "floor_min_up_dot": 0.9,
+  "floor_polygon_simplify_m": 0.01,
+  "floor_ransac_distance_m": 0.03,
+  "floor_support_max_height_m": 0.2,
+  "max_obstacle_floor_coverage": 0.5,
+  "max_ransac_planes": 5,
+  "min_obstacle_area_m2": 0.02,
+  "obstacle_height_threshold_m": 0.12,
+  "obstacle_max_height_m": 1.8,
+  "obstacle_min_cluster_points": 60,
+  "obstacle_wall_clearance_m": 0.25,
+  "random_seed": 42,
+  "ransac_iterations": 2000,
+  "ransac_min_inliers": 500,
+  "sample_points_n": 250000,
+  "voxel_size_m": 0.05
+}

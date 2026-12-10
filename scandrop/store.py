@@ -91,7 +91,7 @@ class FileSceneStore:
     def _save_manifest(self, manifest: SceneManifestModel) -> None:
         _atomic_write_json(self._manifest_path(manifest.scene_id), manifest.model_dump(mode="json"))
 
-    def create_scene_version(self, scene_id: str | None = None) -> tuple[str, int]:
+    def create_scene_version(self, scene_id: str | None = None, source_path: str | None = None) -> tuple[str, int]:
         now = _now_utc()
         if scene_id is None:
             scene_id = self._generate_scene_id()
@@ -116,6 +116,7 @@ class FileSceneStore:
         version = manifest.latest_version + 1
         self._version_dir(scene_id, version).mkdir(parents=True, exist_ok=False)
         manifest.latest_version = version
+        manifest.source_path = source_path
         manifest.updated_at = now
         manifest.status = "processing"
         manifest.message = None
@@ -158,6 +159,10 @@ class FileSceneStore:
     def get_latest_version(self, scene_id: str) -> int:
         manifest = self._load_manifest(scene_id)
         return manifest.latest_version
+
+    def get_source_path(self, scene_id: str) -> Path | None:
+        source_path = self._load_manifest(scene_id).source_path
+        return Path(source_path) if source_path else None
 
     def load_scene_graph(self, scene_id: str, version: int | None = None) -> SceneGraphModel:
         if version is None:

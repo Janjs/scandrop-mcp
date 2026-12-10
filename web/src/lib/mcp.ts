@@ -76,6 +76,8 @@ export async function callMcpTool(toolName: string, args: ToolArgs = {}): Promis
       ...process.env,
       PYTHONUNBUFFERED: "1",
       PYTHONPATH: repoRoot,
+      // The web app draws its own view, and each call here starts a short-lived server.
+      SCANDROP_VIEWER: "off",
       SCANDROP_REPO_ROOT: repoRoot
     }
   });

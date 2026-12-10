@@ -63,7 +63,7 @@ Each subsection below uses the same pattern: **purpose** (why the step exists), 
 
 - **Purpose:** Open3D algorithms expect `open3d.geometry.PointCloud`, not a raw NumPy array.
 - **How:** `PointCloud()` plus `pcd.points = open3d.utility.Vector3dVector(points)`.
-- **Output / next:** A point cloud object used by `voxel_down_sample`, `segment_plane`, `cluster_dbscan`, and OBB helpers.
+- **Output / next:** A point cloud object used by `voxel_down_sample`, `segment_plane`, and `cluster_dbscan`.
 
 #### B3 — Voxel downsampling (`voxel_down_sample`)
 
@@ -107,10 +107,10 @@ Each subsection below uses the same pattern: **purpose** (why the step exists), 
 - **How:** **DBSCAN**: points within `eps` meters are neighbors; a cluster grows by chaining neighbors; a point needs at least `min_points` neighbors to be **core** and seed a cluster. Noise gets label `-1` and is skipped. Implemented as `PointCloud.cluster_dbscan` in Open3D.
 - **Output / next:** Integer label per point; each label ≥ 0 is one obstacle candidate.
 
-#### B8 — Boxes and footprints (OBB + Shapely)
+#### B8 — Boxes and footprints (Shapely)
 
-- **Purpose:** JSON stores a tight 3D box per obstacle (`obb`) and a 2D floor footprint for placement checks.
-- **How:** For each cluster, `get_oriented_bounding_box()` → center, `extent`, rotation `R`. Degenerate clusters may throw; then `get_axis_aligned_bounding_box()` and identity rotation. Corners from `get_box_points()` projected to XZ; convex hull = rough footprint. Intersect footprint with the **full** floor polygon; drop tiny polygons or ones covering too much of the floor (`max_obstacle_floor_coverage`).
+- **Purpose:** JSON stores an upright 3D box per obstacle (`obb`) and a 2D floor footprint for placement checks.
+- **How:** For each cluster, fit a rectangle to its \((x,z)\) points. The rectangle lines up with the walls unless a rotated one is clearly smaller (`ROTATED_FOOTPRINT_MAX_AREA_RATIO`). B6 drops points near the walls, so a side that stops there is pushed out to the wall. `obb` is an upright box over that rectangle. Intersect the footprint with the **full** floor polygon; drop tiny polygons or ones covering too much of the floor (`max_obstacle_floor_coverage`).
 - **Output / next:** Geometry for each obstacle row before labeling.
 
 #### B9 — Semantic labels (`_classify_obstacle`)
@@ -132,7 +132,6 @@ Each subsection below uses the same pattern: **purpose** (why the step exists), 
 | B2–B3 | `PointCloud`, `Vector3dVector`, `voxel_down_sample` |
 | B4 | `segment_plane` (RANSAC plane) |
 | B7 | `cluster_dbscan` |
-| B8 | `get_oriented_bounding_box`, `get_axis_aligned_bounding_box`, `get_box_points` |
 
 ### Step C: Persist as JSON artifacts
 
@@ -193,3 +192,19 @@ Determinism is reinforced by:
 4. `stage_b.derive_scene_graph` computes floor + obstacles.
 5. JSON artifacts are written to disk.
 6. Tool returns `{ scene_id, version, status, summary }`.
+
+## 7) Measuring and Routes
+
+`scandrop/pipeline/space.py` works on the floor plan: the floor polygon and the obstacle footprints.
+
+- `measure` finds the shortest line between two shapes.
+- `find_path` splits the floor into 5 cm cells and keeps those far enough from every wall and obstacle for something `width_m` wide. It then finds the shortest route through them. `widest_m` comes from trying wider and wider sizes until the route breaks, up to 2 m.
+- `find_reachable_floor` finds the largest connected area of those cells, or the one touching `start`, and grows it by half the width. Open floor it doesn't cover is `missed`. Patches under 0.05 m² are ignored.
+
+Results can be off by a cell or so.
+
+## 8) The 3D Page
+
+`scandrop/viewer.py` runs an HTTP server on a thread inside the MCP process, bound to `127.0.0.1`. It starts the first time a tool needs a link.
+
+The placement, measuring and route tools record each result with the viewer. `scandrop/viewer.html` asks for new results every second and draws them over the original scan, which is read from `source_path` in the scene manifest. If that file is gone, or the scene was imported before `source_path` existed, the page draws the floor and obstacle boxes instead.

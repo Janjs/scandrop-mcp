@@ -86,6 +86,7 @@ class SceneManifestModel(BaseModel):
     latest_version: int = 0
     status: Literal["ready", "processing", "error"] = "processing"
     message: str | None = None
+    source_path: str | None = None
 
 
 class SceneListEntry(BaseModel):
@@ -150,10 +151,11 @@ class FindFreeSpacesRequest(BaseModel):
     scene_id: str
     version: int | None = None
     size_m: Vec3
-    clearance_m: float = 0.6
+    clearance_m: float = 0.05
     yaw_steps: int = 4
     grid_step_m: float = 0.2
     max_results: int = 5
+    near: str | None = None
 
     @field_validator("size_m")
     @classmethod
@@ -179,6 +181,40 @@ class FindFreeSpacesRequest(BaseModel):
 
 class FindFreeSpacesResponse(BaseModel):
     candidates: list[FreeSpaceCandidate]
+
+
+class MeasureResponse(BaseModel):
+    """Either the room's own size, or the gap between two things in it."""
+
+    floor_area_m2: float | None = None
+    perimeter_m: float | None = None
+    length_m: float | None = None
+    width_m: float | None = None
+    height_m: float | None = None
+    distance_m: float | None = None
+    points_xz: list[Vec2] = Field(default_factory=list)
+
+
+class FindPathResponse(BaseModel):
+    ok: bool
+    widest_m: float = Field(description="Widest thing that can make the trip")
+    length_m: float | None = None
+    path_xz: list[Vec2] = Field(default_factory=list)
+    tightest_m: float | None = Field(default=None, description="Approximate gap at the tightest spot on the route")
+    tightest_xz: Vec2 | None = None
+    tightest_between: list[str] = Field(default_factory=list)
+
+
+class MissedSpot(BaseModel):
+    area_m2: float
+    near: str
+    outline_xz: list[Vec2]
+
+
+class ReachableFloorResponse(BaseModel):
+    reachable_m2: float
+    reachable_percent: float = Field(description="Share of the floor not covered by objects")
+    missed: list[MissedSpot]
 
 
 class ImportSceneByPathRequest(BaseModel):

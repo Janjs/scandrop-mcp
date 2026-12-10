@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scandrop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root { --ink: #14201f; --mute: #556362; --line: #d3dbdc; --paper: #e9edee; --brand: #1f5fd6; --bad: #c23a2b; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { padding: 20px; color: var(--ink); font: 16px/1.45 "Hanken Grotesk", system-ui, sans-serif;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 56px 56px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 56px 56px, var(--paper); }
+main { height: 100%; display: grid; grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr) 360px; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px -30px #14201f80; }
+header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 18px; border-bottom: 1px solid var(--line); color: var(--mute); }
+#room { position: relative; min-width: 0; background: #f6f8f8; }
+#room canvas { position: absolute; inset: 0; outline: none; cursor: grab; }
+#room canvas:active { cursor: grabbing; }
+#tag { position: absolute; left: 0; top: 0; padding: 5px 10px; border-radius: 5px; background: var(--brand); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+#tag.bad { background: var(--bad); }
+#message { position: absolute; left: 18px; bottom: 14px; margin: 0; color: var(--mute); font-size: 14px; }
+#checks { border-left: 1px solid var(--line); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+#checks > p { margin: 0; color: var(--mute); }
+.check { display: grid; gap: 10px; width: 100%; padding: 4px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; opacity: .45; animation: in .35s ease-out backwards; }
+.check:hover, .check[aria-pressed="true"] { opacity: 1; }
+.check:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.question { padding: 10px 14px; border-radius: 10px; background: #edf1f2; }
+.tool { font: 14px/1.4 ui-monospace, Menlo, monospace; color: var(--brand); padding: 0 4px; animation: in .35s .5s ease-out backwards; }
+.answer { padding: 0 4px 6px; animation: in .35s .9s ease-out backwards; }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 760px) { body { padding: 10px; } main { grid-template: 44px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); } #checks { border-left: 0; border-top: 1px solid var(--line); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.181.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.181.1/examples/jsm/"}}</script>
+</head>
+<body>
+<main>
+  <header><span id="name"></span><span id="area"></span></header>
+  <div id="room"><div id="tag" hidden></div><p id="message" role="status">Loading the room</p></div>
+  <div id="checks" aria-live="polite"><p>Ask your agent about this room. Each answer shows up here.</p></div>
+</main>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const $ = (id) => document.getElementById(id);
+const base = location.pathname.replace(/\/$/, "");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const BRAND = 0x1f5fd6, BAD = 0xc23a2b;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.localClippingEnabled = true;
+$("room").prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -200, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = Math.PI / 2;
+const bounds = new THREE.Box3();
+const boxes = new THREE.Group();
+scene.add(boxes, new THREE.HemisphereLight(0xffffff, 0xd5dcdf, 2.1));
+
+const WALL_M = 0.2;
+const cutaways = [];
+
+let graph, selected, tagAt = null, floorY = 0, lastId = 0;
+
+function frameRoom() {
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  controls.target.copy(center);
+  camera.position.copy(center).add(new THREE.Vector3(6, 5.4, 6));
+  // How big the room looks from this corner.
+  camera.userData.span = [(size.x + size.z) * 0.707, (size.x + size.z) * 0.38 + size.y * 0.85];
+  resize();
+  const sun = new THREE.DirectionalLight(0xfff4e4, 1.5);
+  const r = size.length() / 2;
+  sun.position.copy(center).add(new THREE.Vector3(0.5, 0.9, 0.32).multiplyScalar(r * 2));
+  sun.target.position.copy(center);
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: r * 4 });
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.normalBias = 0.03;
+  sun.castShadow = true;
+  scene.add(sun, sun.target);
+}
+
+function resize() {
+  const { clientWidth: w, clientHeight: h } = $("room");
+  renderer.setSize(w, h);
+  const [sx, sy] = camera.userData.span ?? [6, 5];
+  const height = Math.max(sy * 1.15, (sx * 1.12 * h) / w);
+  Object.assign(camera, { top: height / 2, bottom: -height / 2, left: (-height * w) / h / 2, right: (height * w) / h / 2 });
+  camera.updateProjectionMatrix();
+}
+
+const floorAt = (x, z) => {
+  const { normal: [a, b, c], d } = graph.room.floor_plane;
+  return (-d - a * x - c * z) / b;
+};
+
+function prism(points, y, height, color, opacity) {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 }));
+  mesh.position.y = y;
+  mesh.castShadow = mesh.receiveShadow = opacity === 1;
+  return mesh;
+}
+
+const obstacleTop = (o) => o.obb.center[1] + o.obb.extent[1] / 2;
+const obstaclePrism = (o, color, opacity) => prism(o.footprint_xz, floorY, Math.max(0.1, obstacleTop(o) - floorY), color, opacity);
+
+/** One plane per side of the room. Each frame, the ones facing the camera cut their wall away. */
+function makeCutaways() {
+  const floor = graph.room.floor_polygon_xz.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  let longest = new THREE.Vector3();
+  floor.forEach((p, i) => {
+    const side = floor[(i + 1) % floor.length].clone().sub(p);
+    if (side.length() > longest.length()) longest = side;
+  });
+  const along = longest.normalize();
+  const across = new THREE.Vector3(-along.z, 0, along.x);
+  for (const normal of [along, along.clone().negate(), across, across.clone().negate()]) {
+    const reach = Math.max(...floor.map((p) => p.dot(normal)));
+    cutaways.push({ normal, reach: reach - WALL_M, plane: new THREE.Plane(normal.clone().negate(), 1e6) });
+  }
+}
+
+function updateCutaways() {
+  const view = camera.position.clone().sub(controls.target);
+  for (const { normal, reach, plane } of cutaways) plane.constant = view.dot(normal) > 0.5 ? reach : 1e6;
+}
+
+async function loadRoom(state) {
+  const [min, max] = [state.graph.room.bounds_aabb.min, state.graph.room.bounds_aabb.max];
+  bounds.set(new THREE.Vector3(...min), new THREE.Vector3(...max));
+  floorY = floorAt((min[0] + max[0]) / 2, (min[2] + max[2]) / 2);
+  frameRoom();
+  if (state.has_model) {
+    const { scene: model } = await new GLTFLoader().loadAsync(base + "/model.glb");
+    makeCutaways();
+    const planes = cutaways.map(({ plane }) => plane);
+    model.traverse((node) => {
+      if (!node.isMesh) return;
+      node.castShadow = node.receiveShadow = true;
+      for (const material of [node.material].flat()) Object.assign(material, { clippingPlanes: planes, clipShadows: true });
+    });
+    scene.add(model);
+    // Cut away a ceiling that would hide the room.
+    model.updateMatrixWorld(true);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const hit = new THREE.Raycaster(new THREE.Vector3(center.x, max[1] + 1, center.z), new THREE.Vector3(0, -1, 0)).intersectObject(model)[0];
+    if (hit && hit.point.y - floorY > 1.9) renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), hit.point.y - 0.2)];
+  } else {
+    scene.add(prism(state.graph.room.floor_polygon_xz, floorY - 0.05, 0.04, 0xe6cfae, 1));
+    for (const o of state.graph.obstacles) scene.add(obstaclePrism(o, 0xd9dfe1, 1));
+  }
+}
+
+/** A route drawn as wide as what travels it, or a dimension line with end marks. */
+function drawLine(points, color, width) {
+  const at = ([x, z], y) => new THREE.Vector3(x, floorY + y, z);
+  const strip = (a, b, across, opacity, y) => {
+    const along = b.clone().sub(a);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(along.length() + across, 0.01, across),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: opacity < 1, depthWrite: false })
+    );
+    mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    mesh.rotation.y = -Math.atan2(along.z, along.x);
+    mesh.renderOrder = y;
+    boxes.add(mesh);
+  };
+  points.slice(1).forEach((point, i) => {
+    const [a, b] = [at(points[i], 0.04), at(point, 0.04)];
+    if (width) strip(a, b, width, 0.3, 1);
+    strip(a, b, 0.04, 1, 2);
+    if (!width) {
+      const side = new THREE.Vector3(-(b.z - a.z), 0, b.x - a.x).normalize().multiplyScalar(0.12);
+      for (const end of [a, b]) strip(end.clone().add(side), end.clone().sub(side), 0.04, 1, 2);
+    }
+  });
+}
+
+/** Where the label goes, when there's no box for it to sit on. */
+function tagPoint(check) {
+  if (check.placements.length) return check.placements[0].pos;
+  let points = check.lines[0] ?? check.areas[0];
+  if (check.tag_at) points = [check.tag_at];
+  if (!points) return null;
+  if (check.lines.length && points.length > 2) points = [points[Math.floor(points.length / 2)]];
+  const mean = (i) => points.reduce((sum, p) => sum + p[i], 0) / points.length;
+  return [mean(0), floorY + 0.1, mean(1)];
+}
+
+function show(check) {
+  selected = check;
+  document.querySelectorAll(".check").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.id === String(check.id))));
+  boxes.traverse((node) => { node.geometry?.dispose(); node.material?.dispose(); });
+  boxes.clear();
+  for (const id of check.hits) {
+    const obstacle = graph.obstacles.find((o) => o.id === id);
+    if (obstacle) boxes.add(obstaclePrism(obstacle, BAD, 0.35));
+  }
+  const color = check.ok ? BRAND : BAD;
+  check.placements.forEach(({ pos, yaw_rad }, i) => {
+    const [w, d, h] = check.size_m;
+    const geometry = new THREE.BoxGeometry(w, Math.max(h, 0.02), d);
+    const box = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: i ? 0.08 : 0.3, depthWrite: false }));
+    box.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color, transparent: true, opacity: i ? 0.4 : 1, depthTest: false })));
+    box.rotation.y = -yaw_rad;
+    box.position.set(pos[0], pos[1] + (still ? 0 : 0.8), pos[2]);
+    box.userData.y = pos[1];
+    if (!i) boxes.userData.main = box;
+    boxes.add(box);
+  });
+  if (!check.placements.length) boxes.userData.main = null;
+  for (const area of check.areas) {
+    const patch = prism(area, floorY + 0.01, 0.01, color, 0.35);
+    patch.material.depthTest = check.ok; // problem spots show through furniture
+    boxes.add(patch);
+  }
+  for (const line of check.lines) drawLine(line, color, check.line_width_m);
+  tagAt = tagPoint(check);
+  $("tag").textContent = check.tag;
+  $("tag").className = check.ok ? "" : "bad";
+  $("tag").hidden = !tagAt;
+}
+
+function addCheck(check) {
+  if (!lastId) $("checks").replaceChildren();
+  lastId = check.id;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "check";
+  button.dataset.id = check.id;
+  for (const [name, text] of [["question", check.question], ["tool", check.tool], ["answer", check.answer]]) {
+    if (!text) continue;
+    const el = document.createElement("span");
+    el.className = name;
+    el.textContent = text;
+    button.append(el);
+  }
+  button.onclick = () => show(check);
+  $("checks").append(button);
+  button.scrollIntoView({ block: "end", behavior: still ? "auto" : "smooth" });
+}
+
+async function poll() {
+  try {
+    const response = await fetch(base + "/state");
+    if (!response.ok) throw new Error(await response.text());
+    const state = await response.json();
+    if (!graph) {
+      graph = state.graph;
+      $("name").textContent = state.name;
+      $("area").textContent = `${graph.obstacles.length} objects found`;
+      try { await loadRoom(state); } catch { $("message").textContent = "Couldn't load the 3D model."; }
+      if ($("message").textContent === "Loading the room") $("message").textContent = "";
+    }
+    if ($("message").dataset.lost) { $("message").textContent = ""; delete $("message").dataset.lost; }
+    const fresh = state.checks.filter((check) => check.id > lastId);
+    fresh.forEach(addCheck);
+    if (fresh.length) setTimeout(show, selected && !still ? 700 : 0, fresh.at(-1));
+  } catch {
+    $("message").textContent = "Lost the connection to Scandrop. Is your agent still running?";
+    $("message").dataset.lost = "1";
+  }
+  setTimeout(poll, 1000);
+}
+
+const point = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  for (const box of boxes.children) if (box.userData.y !== undefined) box.position.y += (box.userData.y - box.position.y) * (still ? 1 : 0.14);
+  controls.update();
+  updateCutaways();
+  const main = boxes.userData.main;
+  if (tagAt) {
+    if (main) point.copy(main.position).setY(main.position.y + selected.size_m[2] / 2 + 0.15);
+    else point.set(...tagAt);
+    point.project(camera);
+    const { clientWidth: w, clientHeight: h } = $("room");
+    $("tag").style.transform = `translate(${((point.x + 1) / 2) * w}px, ${((1 - point.y) / 2) * h}px) translate(-50%, -100%)`;
+  }
+  renderer.render(scene, camera);
+});
+new ResizeObserver(resize).observe($("room"));
+poll();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-import { SceneWorkbench } from "@/components/scene-workbench";
+import { Landing } from "@/components/landing/landing";
 
 export default function HomePage() {
-  return <SceneWorkbench />;
+  return <Landing />;
 }

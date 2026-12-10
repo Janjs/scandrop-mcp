@@ -10,6 +10,7 @@ from scandrop.schemas import (
     CheckFitResponse,
     FindFreeSpacesResponse,
     FreeSpaceCandidate,
+    ObstacleModel,
     PoseModel,
     SceneGraphModel,
 )
@@ -95,10 +96,11 @@ def check_fit(
 def find_free_spaces(
     scene_graph: SceneGraphModel | dict[str, Any],
     size_m: tuple[float, float, float],
-    clearance_m: float = 0.6,
+    clearance_m: float = 0.05,
     yaw_steps: int = 4,
     grid_step_m: float = 0.2,
     max_results: int = 5,
+    near: str | None = None,
 ) -> FindFreeSpacesResponse:
     if yaw_steps <= 0:
         raise ValueError("yaw_steps must be > 0")
@@ -109,13 +111,14 @@ def find_free_spaces(
 
     scene = _coerce_scene_graph(scene_graph)
     floor_polygon = _polygon_from_coords(scene.room.floor_polygon_xz)
+    targets = [_polygon_from_coords(o.footprint_xz) for o in objects_called(scene, near)] if near else []
     centroid = floor_polygon.centroid
     min_x, min_z, max_x, max_z = floor_polygon.bounds
     yaws = [float(yaw) for yaw in np.linspace(0.0, 2.0 * math.pi, yaw_steps, endpoint=False)]
 
     xs = np.arange(min_x, max_x + (grid_step_m * 0.5), grid_step_m)
     zs = np.arange(min_z, max_z + (grid_step_m * 0.5), grid_step_m)
-    candidates: list[FreeSpaceCandidate] = []
+    candidates: list[tuple[float, FreeSpaceCandidate]] = []
 
     for x in xs:
         for z in zs:
@@ -141,14 +144,45 @@ def find_free_spaces(
                     f"wall_distance_m={wall_distance:.3f}",
                     f"center_distance_m={center_distance:.3f}",
                 ]
-                candidates.append(
+                near_distance = min((placed.distance(target) for target in targets), default=0.0)
+                if targets:
+                    notes.append(f"near_distance_m={near_distance:.3f}")
+                candidates.append((
+                    near_distance,
                     FreeSpaceCandidate(
                         pos=pose.pos,
                         yaw_rad=pose.yaw_rad,
                         score=float(score),
                         notes=notes,
-                    )
-                )
+                    ),
+                ))
 
-    candidates.sort(key=lambda item: (-item.score, item.pos[0], item.pos[2], item.yaw_rad))
-    return FindFreeSpacesResponse(candidates=candidates[:max_results])
+    # With a target, closest first. Spots within a grid step are equally close, so the score decides.
+    candidates.sort(
+        key=lambda item: (round(item[0] / grid_step_m), -item[1].score, item[1].pos[0], item[1].pos[2], item[1].yaw_rad)
+    )
+    return FindFreeSpacesResponse(candidates=[candidate for _, candidate in candidates[:max_results]])
+
+
+def objects_called(scene: SceneGraphModel, name: str) -> list[ObstacleModel]:
+    """Objects whose id or label is name."""
+    found = [o for o in scene.obstacles if name.lower() in (o.id, o.semantic.label if o.semantic else None)]
+    if not found:
+        known = [f"{o.id} ({o.semantic.label if o.semantic else 'unknown'})" for o in scene.obstacles]
+        raise ValueError(f"No object called {name!r}. Objects in this room: {', '.join(known) or 'none'}")
+    return found
+
+
+def closest_obstacle(
+    scene_graph: SceneGraphModel, size_m: tuple[float, float, float], pose: PoseModel
+) -> tuple[str, float] | None:
+    """Label of the object nearest to a placed item, and the gap between them in meters."""
+    placed = _rect_polygon_xz(size_m=size_m, x=pose.pos[0], z=pose.pos[2], yaw_rad=pose.yaw_rad)
+    gaps = [
+        (placed.distance(_polygon_from_coords(o.footprint_xz)), o.semantic.label if o.semantic else "unknown")
+        for o in scene_graph.obstacles
+    ]
+    if not gaps:
+        return None
+    gap, label = min(gaps)
+    return label, float(gap)

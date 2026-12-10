@@ -8,7 +8,8 @@ import numpy as np
 import open3d as o3d
 import trimesh
 from shapely import contains_xy
-from shapely.geometry import GeometryCollection, MultiPoint, MultiPolygon, Polygon
+from shapely.affinity import rotate
+from shapely.geometry import GeometryCollection, MultiPoint, MultiPolygon, Point, Polygon
 from shapely.geometry.polygon import orient
 
 from scandrop.schemas import (
@@ -21,6 +22,11 @@ from scandrop.schemas import (
     SceneGraphModel,
     StageBParams,
 )
+
+# A rotated footprint must cut the wall-aligned area to below this share to be preferred.
+ROTATED_FOOTPRINT_MAX_AREA_RATIO = 0.85
+# How close a footprint's side must be to the search region's edge to count as against the wall.
+WALL_SIDE_TOLERANCE_M = 0.08
 
 
 def _to_pcd(points: np.ndarray) -> o3d.geometry.PointCloud:
@@ -189,6 +195,59 @@ def _obstacle_search_region(floor_polygon: Polygon, wall_clearance_m: float) -> 
     return interior
 
 
+def _rectangle_yaw(rectangle: Polygon) -> float:
+    """Angle of the rectangle's longest side in the XZ plane."""
+    coords = np.asarray(rectangle.exterior.coords)
+    edges = np.diff(coords, axis=0)
+    dx, dz = edges[np.argmax(np.linalg.norm(edges, axis=1))]
+    return float(np.arctan2(dz, dx))
+
+
+def _fit_footprint(points_xz: np.ndarray, room_yaw_rad: float) -> Polygon | None:
+    """Fit a rectangle to an obstacle seen from above.
+
+    Furniture usually lines up with the walls, so use the wall-aligned rectangle
+    unless a rotated one is clearly tighter.
+    """
+    tightest = _pick_polygon(MultiPoint(points_xz).convex_hull.minimum_rotated_rectangle)
+    if tightest is None or tightest.area <= 0:
+        return None
+    turned = rotate(MultiPoint(points_xz), -room_yaw_rad, origin=(0, 0), use_radians=True)
+    aligned = rotate(turned.envelope, room_yaw_rad, origin=(0, 0), use_radians=True)
+    return tightest if tightest.area < aligned.area * ROTATED_FOOTPRINT_MAX_AREA_RATIO else aligned
+
+
+def _extend_to_wall(footprint: Polygon, search_region: Polygon, wall_clearance_m: float) -> Polygon:
+    """Push sides that stop at the edge of the search region out to the wall.
+
+    Points near the walls are left out of the search, so furniture against a wall looks too shallow.
+    """
+    corners = np.asarray(footprint.exterior.coords)[:4].copy()
+    center = corners.mean(axis=0)
+    for i in range(4):
+        j = (i + 1) % 4
+        middle = (corners[i] + corners[j]) / 2
+        if search_region.exterior.distance(Point(middle)) > WALL_SIDE_TOLERANCE_M:
+            continue
+        side = corners[j] - corners[i]
+        outward = np.array([side[1], -side[0]]) / np.linalg.norm(side)
+        if outward @ (middle - center) < 0:
+            outward = -outward
+        corners[[i, j]] += outward * wall_clearance_m
+    return Polygon(corners)
+
+
+def _upright_box(footprint: Polygon, heights: np.ndarray) -> tuple[Any, Any, Any]:
+    """Centre, extent and rotation of a vertical box over a rectangular footprint."""
+    a, b, c = np.asarray(footprint.exterior.coords)[:3]
+    ux, uz = (b - a) / np.linalg.norm(b - a)
+    bottom, top = float(heights.min()), float(heights.max())
+    center = (float(footprint.centroid.x), (bottom + top) / 2.0, float(footprint.centroid.y))
+    extent = (float(np.linalg.norm(b - a)), top - bottom, float(np.linalg.norm(c - b)))
+    rotation = ((float(ux), 0.0, float(-uz)), (0.0, 1.0, 0.0), (float(uz), 0.0, float(ux)))
+    return center, extent, rotation
+
+
 def _footprint_major_minor(footprint: Polygon) -> tuple[float, float]:
     rectangle = footprint.minimum_rotated_rectangle
     coordinates = list(rectangle.exterior.coords)
@@ -212,7 +271,7 @@ def _classify_obstacle(footprint: Polygon, floor_polygon: Polygon, height_m: flo
     wall_distance_m = float(footprint.distance(floor_polygon.boundary))
     aspect_ratio = major_m / max(minor_m, 1e-3)
 
-    if major_m >= 1.7 and minor_m >= 0.75 and area_m2 >= 1.1 and aspect_ratio <= 3.5 and height_m <= 1.2:
+    if major_m >= 1.7 and minor_m >= 0.85 and area_m2 >= 1.1 and aspect_ratio <= 3.5 and height_m <= 1.2:
         return ObstacleSemanticModel(label="bed", confidence=0.8)
     if wall_distance_m <= 0.45 and major_m >= 1.0 and minor_m >= 0.35 and area_m2 >= 0.35 and height_m <= 1.4:
         return ObstacleSemanticModel(label="kitchen", confidence=0.68)
@@ -261,6 +320,7 @@ def _extract_obstacles(
     if labels.size == 0:
         return []
 
+    room_yaw_rad = _rectangle_yaw(_pick_polygon(floor_polygon.minimum_rotated_rectangle) or floor_polygon)
     obstacle_rows: list[dict[str, Any]] = []
     for label in sorted(np.unique(labels)):
         if label < 0:
@@ -271,22 +331,12 @@ def _extract_obstacles(
         if cluster.shape[0] < params.obstacle_min_cluster_points:
             continue
 
-        cluster_pcd = _to_pcd(cluster)
-        try:
-            obb = cluster_pcd.get_oriented_bounding_box()
-            obb_center = _as_float_tuple(obb.center.tolist(), 3)
-            obb_extent = _as_float_tuple(obb.extent.tolist(), 3)
-            obb_rotation = tuple(_as_float_tuple(row.tolist(), 3) for row in obb.R)
-        except RuntimeError:
-            # Degenerate (near-coplanar) clusters can fail OBB fitting in qhull; use AABB fallback.
-            aabb = cluster_pcd.get_axis_aligned_bounding_box()
-            obb = aabb.get_oriented_bounding_box()
-            obb_center = _as_float_tuple(aabb.get_center().tolist(), 3)
-            obb_extent = _as_float_tuple(aabb.get_extent().tolist(), 3)
-            obb_rotation = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-        obb_points = np.asarray(obb.get_box_points())
-        footprint = _pick_polygon(MultiPoint(obb_points[:, [0, 2]]).convex_hull)
-        if footprint is None or footprint.area <= params.min_obstacle_area_m2:
+        footprint = _fit_footprint(cluster[:, [0, 2]], room_yaw_rad)
+        if footprint is None:
+            continue
+        footprint = _extend_to_wall(footprint, obstacle_region, params.obstacle_wall_clearance_m)
+        obb_center, obb_extent, obb_rotation = _upright_box(footprint, cluster[:, 1])
+        if footprint.area <= params.min_obstacle_area_m2:
             continue
         if not floor_polygon.intersects(footprint):
             continue

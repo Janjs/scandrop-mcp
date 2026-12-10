@@ -16,6 +16,7 @@ dependencies = [
   "open3d>=0.18.0",
   "pydantic>=2.8.0",
   "python-multipart>=0.0.9",
+  "scipy>=1.11.0",
   "shapely>=2.0.0",
   "trimesh>=4.4.0",
   "uvicorn>=0.30.0",
@@ -27,3 +28,6 @@ scandrop-mcp = "scandrop.main:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["scandrop*"]
+
+[tool.setuptools.package-data]
+scandrop = ["viewer.html"]
