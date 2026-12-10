@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { FloorPlan } from "./floor-plan";
 import { Install } from "./install";
-import { type Example, examples, obstacles } from "./sample";
+import { type Example, examples, heroExamples, obstacles } from "./sample";
 
 const RoomView = dynamic(() => import("./room-view").then((module) => module.RoomView), { ssr: false });
 
@@ -32,7 +32,7 @@ function useScript() {
   const [phase, setPhase] = useState(0); // 0 typing, 1 tool call, 2 result and answer
   const [playing, setPlaying] = useState(true);
   const [still, setStill] = useState(false);
-  const item = examples[index];
+  const item = heroExamples[index];
   const question = item.question;
 
   useEffect(() => {
@@ -53,7 +53,7 @@ function useScript() {
     if (phase === 0) return next(350, () => setPhase(1));
     if (phase === 1) return next(900, () => setPhase(2));
     return next(4200, () => {
-      setIndex((index + 1) % examples.length);
+      setIndex((index + 1) % heroExamples.length);
       setTyped(0);
       setPhase(0);
     });

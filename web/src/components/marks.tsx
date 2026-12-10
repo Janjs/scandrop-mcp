@@ -24,7 +24,7 @@ function Strip({ from, to, across, opacity, y, color, order }: {
       renderOrder={order}
     >
       <boxGeometry args={[Math.hypot(dx, dz) + across, 0.01, across]} />
-      <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} depthTest={opacity < 1} />
+      <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} />
     </mesh>
   );
 }
@@ -43,7 +43,7 @@ export function FloorMarks({ marks, floorY = 0 }: { marks: Marks; floorY?: numbe
       {shapes.map((shape, i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, floorY + 0.025, 0]}>
           <shapeGeometry args={[shape]} />
-          <meshBasicMaterial color={color} transparent opacity={0.35} side={DoubleSide} depthWrite={false} depthTest={marks.ok} />
+          <meshBasicMaterial color={color} transparent opacity={0.35} side={DoubleSide} depthWrite={false} />
         </mesh>
       ))}
       {marks.lines.flatMap((line, l) =>

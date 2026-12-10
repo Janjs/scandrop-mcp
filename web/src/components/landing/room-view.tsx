@@ -54,7 +54,7 @@ function Item({ example, size }: { example: Example; size: number[] }) {
   const [w, d, h] = size;
   const placement = example.placements[0];
   // Nothing fits: show it in the biggest gap, overlapping the furniture.
-  const [x, y, z] = placement?.pos ?? [-0.5, h / 2, 1];
+  const [x, y, z] = placement?.pos ?? [-0.7, h / 2, 1];
   const color = example.ok ? "#1f5fd6" : "#c23a2b";
 
   useFrame((_, delta) => {

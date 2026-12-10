@@ -12,6 +12,8 @@ export type Example = {
   answer: string;
   tag: string;
   ok: boolean;
+  /** Clear enough to draw in the 3D hero. */
+  hero: boolean;
   size_m?: number[];
   placements: Array<{ pos: number[]; yaw_rad: number }>;
   lines: number[][][];
@@ -20,6 +22,7 @@ export type Example = {
 };
 
 export const examples = scene.examples as Example[];
+export const heroExamples = examples.filter((example) => example.hero);
 export const floor = scene.graph.room.floor_polygon_xz;
 export const obstacles = scene.graph.obstacles;
 

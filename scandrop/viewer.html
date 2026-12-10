@@ -159,6 +159,14 @@ async function loadRoom(state) {
   }
 }
 
+/** A faint copy that shows through whatever is in front, so nothing hidden looks like it's on top. */
+function throughFurniture(object) {
+  const copy = object.clone();
+  copy.material = object.material.clone();
+  Object.assign(copy.material, { depthTest: false, depthWrite: false, opacity: 0.18 });
+  return copy;
+}
+
 /** A route drawn as wide as what travels it, or a dimension line with end marks. */
 function drawLine(points, color, width) {
   const at = ([x, z], y) => new THREE.Vector3(x, floorY + y, z);
@@ -166,12 +174,13 @@ function drawLine(points, color, width) {
     const along = b.clone().sub(a);
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(along.length() + across, 0.01, across),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: opacity < 1, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
     );
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
     mesh.rotation.y = -Math.atan2(along.z, along.x);
     mesh.renderOrder = y;
     boxes.add(mesh);
+    if (opacity === 1) boxes.add(throughFurniture(mesh));
   };
   points.slice(1).forEach((point, i) => {
     const [a, b] = [at(points[i], 0.04), at(point, 0.04)];
@@ -209,7 +218,8 @@ function show(check) {
     const [w, d, h] = check.size_m;
     const geometry = new THREE.BoxGeometry(w, Math.max(h, 0.02), d);
     const box = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: i ? 0.08 : 0.3, depthWrite: false }));
-    box.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color, transparent: true, opacity: i ? 0.4 : 1, depthTest: false })));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color, transparent: true, opacity: i ? 0.4 : 1 }));
+    box.add(edges, throughFurniture(edges));
     box.rotation.y = -yaw_rad;
     box.position.set(pos[0], pos[1] + (still ? 0 : 0.8), pos[2]);
     box.userData.y = pos[1];
@@ -219,8 +229,7 @@ function show(check) {
   if (!check.placements.length) boxes.userData.main = null;
   for (const area of check.areas) {
     const patch = prism(area, floorY + 0.01, 0.01, color, 0.35);
-    patch.material.depthTest = check.ok; // problem spots show through furniture
-    boxes.add(patch);
+    boxes.add(patch, throughFurniture(patch));
   }
   for (const line of check.lines) drawLine(line, color, check.line_width_m);
   tagAt = tagPoint(check);

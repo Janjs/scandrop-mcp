@@ -28,9 +28,11 @@ OUT = ROOT / "web" / "public" / "sample"
 SCENE_ID = "sample-room"
 
 # Shown on the landing page: button label, question, tool, its input, and a short version of its output.
+# The ones in HERO are also drawn in 3D, so furniture mustn't hide their answers. obs_006 is the pouf.
+HERO = {"Piano", "Wheelchair", "Flooring", "Hot tub"}
 EXAMPLES = [
     ("Piano", "Will a piano fit?", "find_free_spaces", {"size_m": [1.5, 0.6, 1.2], "item": "piano"}, "best_spot"),
-    ("Wheelchair", "Can a wheelchair get to the kitchen?", "find_path", {"start": "bed", "end": "kitchen", "width_m": 0.8}, "path"),
+    ("Wheelchair", "Can a wheelchair get to the kitchen?", "find_path", {"start": "obs_006", "end": "kitchen", "width_m": 0.8}, "path"),
     ("Flooring", "How much flooring do I need?", "measure", {}, "floor"),
     ("Robot vacuum", "What will my robot vacuum miss?", "find_reachable_floor", {"width_m": 0.35}, "reach"),
     ("Gap", "How far is the bed from the table?", "measure", {"start": "bed", "end": "table"}, "gap"),
@@ -46,7 +48,7 @@ def summarize(kind: str, r: dict) -> str:
     if kind == "floor":
         return f"floor_area_m2: {r['floor_area_m2']}"
     if kind == "reach":
-        return f"{r['reachable_percent']}% reachable, {len(r['missed'])} spots missed"
+        return f"{r['reachable_percent']}% reachable, {len(r['missed'])} spot{'s' if len(r['missed']) != 1 else ''} missed"
     return f"distance_m: {r['distance_m']}"
 
 WALL, OAK, WALNUT = "#f4f2ee", "#d9b48a", "#9c6f48"
@@ -107,9 +109,9 @@ def build_room() -> trimesh.Scene:
     box(0.75, 1.3, 0.5, 0.64, -1.93, -1.53, WHITE)
     box(1.5, 2.05, 0.5, 0.64, -1.93, -1.53, WHITE)
     # Kitchenette: counter, sink, tap, hob
-    box(-2.58, -1.98, 0, 0.86, -1.13, 1.13, WHITE)
-    box(-2.6, -1.95, 0.86, 0.9, -1.15, 1.15, WALNUT)
-    for z in (-0.6, 0.0, 0.6):
+    box(-2.58, -1.98, 0, 0.86, -0.83, 1.13, WHITE)
+    box(-2.6, -1.95, 0.86, 0.9, -0.85, 1.15, WALNUT)
+    for z in (-0.35, 0.15, 0.65):
         box(-1.98, -1.975, 0.05, 0.82, z - 0.005, z + 0.005, WALNUT)
     box(-2.45, -2.1, 0.9, 0.905, -0.6, -0.15, "#b9c3c8")
     box(-2.52, -2.49, 0.9, 1.15, -0.39, -0.36, "#b9c3c8")
@@ -170,7 +172,7 @@ def main() -> None:
         check = checks[-1]
         check["placements"] = check["placements"][:1]
         shown = {k: v for k, v in args.items() if k != "item"}
-        check.update(label=label, input=", ".join(f"{k}: {v}" for k, v in shown.items()), output=summarize(kind, result))
+        check.update(label=label, hero=label in HERO, input=", ".join(f"{k}: {v}" for k, v in shown.items()), output=summarize(kind, result))
 
     payload = {
         "scene_id": scene_id,
