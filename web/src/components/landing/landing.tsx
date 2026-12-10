@@ -210,16 +210,16 @@ export function Landing() {
           </section>
 
           <div className="border-x bg-card">
-            <section id="in-action" aria-label="See it in action">
+            <section id="install" className="scroll-mt-4" aria-label="Install">
               <Edge />
-              <SectionTitle title="See it in action" body="This is the plan Scandrop measured from the room above. Pick a question to see the answer." />
-              <InAction />
+              <SectionTitle title="Install it" body="Run it locally, or use the remote server with nothing to install." />
+              <div className="border-t"><Install /></div>
             </section>
 
-            <section id="how-it-works" className="scroll-mt-4" aria-label="How it works">
+            <section id="in-action" aria-label="See it in action">
               <Edge />
-              <SectionTitle title="How it works" body="Scandrop turns a 3D scan into a graph your agent can read." />
-              <HowItWorks />
+              <SectionTitle title="See it in action" body="This is the plan Scandrop measured from the room at the top. Pick a question to see the answer." />
+              <InAction />
             </section>
 
             <section aria-label="Tools">
@@ -236,10 +236,10 @@ export function Landing() {
               </div>
             </section>
 
-            <section id="install" className="scroll-mt-4" aria-label="Install">
+            <section id="how-it-works" className="scroll-mt-4" aria-label="How it works">
               <Edge />
-              <SectionTitle title="Install it" body="Run it locally, or use the remote server with nothing to install." />
-              <div className="border-t"><Install /></div>
+              <SectionTitle title="How it works" body="Scandrop turns a 3D scan into a graph your agent can read." />
+              <HowItWorks />
               <Edge />
             </section>
           </div>

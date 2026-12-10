@@ -8,17 +8,7 @@ Give it a `.glb` or `.gltf` scan, for example one captured with [Polycam](https:
 
 ![Asking about a room and seeing each answer drawn in 3D](docs/screenshots/viewer.gif)
 
-## How it works
-
-Your agent sends Scandrop a 3D scan and gets back a graph of the room. The graph holds the floor outline and each piece of furniture, with positions and sizes in meters. When you ask a question, Scandrop's tools measure on that graph and your agent answers from the result.
-
-```mermaid
-flowchart LR
-    agent["Your computer<br/>where your agent runs"]
-    server["Scandrop MCP server<br/>measures the floor and furniture"]
-    agent -- "You send a 3D scan" --> server
-    server -- "You get back a graph of the room" --> agent
-```
+## Install
 
 You can run the server locally or use the remote one.
 
@@ -29,8 +19,6 @@ You can run the server locally or use the remote one.
 | File types | `.glb`, `.gltf` | `.glb` up to 100 MB |
 | 3D page | Shows your scan | Shows furniture as plain boxes |
 | Graph is kept | Until you delete it | Up to 7 days |
-
-## Get started
 
 ### Local
 
@@ -102,22 +90,6 @@ The page updates as you ask more questions. Click an earlier question to see its
 Locally, the page is at `http://127.0.0.1:7373/scenes/<scene_id>`, or on another port if 7373 is taken. It works while your MCP client is running, and only on your computer. It loads its 3D library and font from the internet. To turn it off, set `SCANDROP_VIEWER=off`.
 
 On the remote server, it's at `https://scandrop.janjs.dev/scenes/<scene_id>`.
-
-## From scan to graph
-
-1. Scandrop loads the scan and samples points from its surfaces.
-2. It finds the floor and traces its outline.
-3. It groups the points above the floor into objects. Each one gets a bounding box and a guessed label: `bed`, `kitchen`, `table`, `storage`, or `unknown`.
-4. It saves the graph to `~/.scandrop/scenes/{scene_id}/v{version}/scene_graph.json`. If you run Scandrop from a clone, the folder is `data/scenes` instead. Set `SCANDROP_DATA_DIR` to use another one.
-
-Some limits to know about:
-
-- Labels come from size and position rules, so they can be wrong.
-- Placement checks ignore height. They won't tell you that a tall shelf hits a low ceiling.
-- Routes treat the space under furniture as blocked.
-- Scandrop doesn't detect doors, so a route can't start from one unless you give your agent a point.
-
-[How the server works](docs/how-scandrop-mcp-works.md) covers each step in detail.
 
 ## Web app
 
@@ -448,3 +420,25 @@ uv run python scripts/run_api.py --reload
 - `GET /scenes/{scene_id}/summary`
 - `GET /scenes/{scene_id}/scene_graph`
 - `GET /health`
+
+## How it works
+
+Your agent sends Scandrop a 3D scan and gets back a graph of the room. The graph holds the floor outline and each piece of furniture, with positions and sizes in meters. When you ask a question, Scandrop's tools measure on that graph and your agent answers from the result.
+
+![Your computer sends a 3D scan to the Scandrop MCP server and gets back a graph of the room](docs/screenshots/how-it-works.png)
+
+### From scan to graph
+
+1. Scandrop loads the scan and samples points from its surfaces.
+2. It finds the floor and traces its outline.
+3. It groups the points above the floor into objects. Each one gets a bounding box and a guessed label: `bed`, `kitchen`, `table`, `storage`, or `unknown`.
+4. It saves the graph to `~/.scandrop/scenes/{scene_id}/v{version}/scene_graph.json`. If you run Scandrop from a clone, the folder is `data/scenes` instead. Set `SCANDROP_DATA_DIR` to use another one.
+
+Some limits to know about:
+
+- Labels come from size and position rules, so they can be wrong.
+- Placement checks ignore height. They won't tell you that a tall shelf hits a low ceiling.
+- Routes treat the space under furniture as blocked.
+- Scandrop doesn't detect doors, so a route can't start from one unless you give your agent a point.
+
+[How the server works](docs/how-scandrop-mcp-works.md) covers each step in detail.

@@ -12,9 +12,13 @@
 html, body { height: 100%; margin: 0; }
 body { padding: 20px; color: var(--ink); font: 16px/1.45 "Hanken Grotesk", system-ui, sans-serif;
   background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 56px 56px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 56px 56px, var(--paper); }
-main { height: 100%; display: grid; grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr) 360px; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px -30px #14201f80; }
+main { position: relative; height: 100%; display: grid; grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr) 360px; background: #fff; border: 1px solid var(--line); box-shadow: 0 24px 60px -30px #14201f80; }
+/* The square corner handles, like the ones on the site. */
+main::after { content: ""; position: absolute; inset: -4px; pointer-events: none;
+  --handle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7'%3E%3Cpath fill='%23fff' stroke='%23c6d1d2' d='M.5.5h6v6h-6z'/%3E%3C/svg%3E");
+  background: var(--handle) 0 0, var(--handle) 100% 0, var(--handle) 0 100%, var(--handle) 100% 100%; background-repeat: no-repeat; }
 header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 18px; border-bottom: 1px solid var(--line); color: var(--mute); }
-#room { position: relative; min-width: 0; background: #f6f8f8; }
+#room { position: relative; min-width: 0; overflow: hidden; background: #f6f8f8; }
 #room canvas { position: absolute; inset: 0; outline: none; cursor: grab; }
 #room canvas:active { cursor: grabbing; }
 #tag { position: absolute; left: 0; top: 0; padding: 5px 10px; border-radius: 5px; background: var(--brand); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
