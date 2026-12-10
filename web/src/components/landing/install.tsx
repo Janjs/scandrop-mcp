@@ -34,7 +34,7 @@ function Code({ children }: { children: string }) {
   }, [copied]);
   return (
     <div className="relative rounded-md border bg-muted">
-      <pre className="mr-12 overflow-x-auto p-4 font-mono text-[13px] leading-6">{children}</pre>
+      <pre className="mr-12 overflow-x-auto p-4 font-mono text-[0.8125rem] leading-6">{children}</pre>
       <Button
         size="icon-sm"
         variant="ghost"
@@ -52,7 +52,7 @@ function Code({ children }: { children: string }) {
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
-    <li className="grid gap-3 border-t p-6 first:border-t-0 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 md:p-10">
+    <li className="grid gap-3 border-t p-6 first:border-t-0 md:grid-cols-[13.75rem_minmax(0,1fr)] md:gap-8 md:p-10">
       <h3 className="font-medium">
         <span className="mr-3 tabular-nums text-muted-foreground">{n}</span>
         {title}

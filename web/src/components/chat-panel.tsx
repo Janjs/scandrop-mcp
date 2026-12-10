@@ -289,7 +289,7 @@ function ToolInvocationBlock({ part }: { part: ToolLikePart }) {
         <span className="font-medium capitalize">{name}</span>
         {isLoading && <span className="text-muted-foreground/70">running…</span>}
         {hasError && part.errorText && (
-          <span className="truncate max-w-[200px]" title={part.errorText}>
+          <span className="truncate max-w-[12.5rem]" title={part.errorText}>
             — {part.errorText}
           </span>
         )}
@@ -302,7 +302,7 @@ function ToolInvocationBlock({ part }: { part: ToolLikePart }) {
           {hasInput && (
             <div>
               <p className="font-medium text-muted-foreground mb-1">Input</p>
-              <pre className="overflow-x-auto rounded bg-muted/50 px-2 py-1.5 text-[11px] whitespace-pre-wrap break-words">
+              <pre className="overflow-x-auto rounded bg-muted/50 px-2 py-1.5 text-[0.6875rem] whitespace-pre-wrap break-words">
                 {formatToolPayload(part.input)}
               </pre>
             </div>
@@ -312,7 +312,7 @@ function ToolInvocationBlock({ part }: { part: ToolLikePart }) {
               <p className="font-medium text-muted-foreground mb-1">Output</p>
               <pre
                 className={cn(
-                  "overflow-x-auto rounded px-2 py-1.5 text-[11px] whitespace-pre-wrap break-words",
+                  "overflow-x-auto rounded px-2 py-1.5 text-[0.6875rem] whitespace-pre-wrap break-words",
                   hasError ? "bg-destructive/10" : "bg-muted/50"
                 )}
               >

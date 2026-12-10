@@ -28,13 +28,20 @@ body {
   @apply bg-background text-foreground;
 }
 
+/* Desktop renders at 90%, like browser zoom. Sizes are in rem so they all follow. */
+@media (min-width: 768px) {
+  html {
+    font-size: 90%;
+  }
+}
+
 /* Drafting paper, shared by the landing page and the demo */
 .paper {
   background-color: hsl(var(--background));
   background-image:
     linear-gradient(hsl(var(--rule) / 0.55) 1px, transparent 1px),
     linear-gradient(90deg, hsl(var(--rule) / 0.55) 1px, transparent 1px);
-  background-size: 56px 56px;
+  background-size: 3.5rem 3.5rem;
 }
 
 @layer base {

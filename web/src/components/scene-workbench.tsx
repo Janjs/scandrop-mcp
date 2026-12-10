@@ -199,8 +199,10 @@ export function SceneWorkbench() {
   return (
     <main className="paper flex h-dvh flex-col gap-3 overflow-hidden p-3 md:gap-4 md:p-5">
       <header className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <Link href="/" className="text-lg font-semibold tracking-tight">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icon.svg" alt="" className="h-6 w-6" />
             Scandrop
           </Link>
           <span className="truncate text-sm text-muted-foreground">Demo</span>
@@ -218,7 +220,7 @@ export function SceneWorkbench() {
         ) : null}
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl border bg-card shadow-[0_24px_60px_-30px_rgb(20_32_31/0.35)] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-1">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl border bg-card shadow-[0_24px_60px_-30px_rgb(20_32_31/0.35)] lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-1">
         <section className="flex min-h-0 min-w-0 flex-col" aria-label="Room">
           <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b px-4 text-sm">
             <span className="truncate font-medium">{hasScene ? fileName : "No room loaded"}</span>

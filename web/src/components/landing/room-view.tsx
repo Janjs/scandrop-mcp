@@ -40,7 +40,7 @@ function Tag({ example, position }: { example: Example; position: [number, numbe
   return (
     <Html center position={position} zIndexRange={[5, 0]}>
       <span
-        className="pointer-events-none block whitespace-nowrap rounded px-2 py-1 text-[13px] font-medium text-white"
+        className="pointer-events-none block whitespace-nowrap rounded px-2 py-1 text-[0.8125rem] font-medium text-white"
         style={{ background: example.ok ? "#1f5fd6" : "#c23a2b" }}
       >
         {example.tag}

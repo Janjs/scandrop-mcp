@@ -65,7 +65,7 @@ function useScript() {
 function AgentWindow({ script, className }: { script: ReturnType<typeof useScript>; className?: string }) {
   const { item, question, typed, phase, playing, toggle } = script;
   return (
-    <div className={cn("overflow-hidden rounded-lg border bg-card font-mono text-[12.5px] leading-5 shadow-[0_18px_40px_-16px_rgb(20_32_31/0.35)]", className)}>
+    <div className={cn("overflow-hidden rounded-lg border bg-card font-mono text-[0.78125rem] leading-5 shadow-[0_18px_40px_-16px_rgb(20_32_31/0.35)]", className)}>
       <div className="flex h-9 items-center gap-2 border-b px-3">
         <span className="flex gap-1.5" aria-hidden>
           {[0, 1, 2].map((dot) => <i key={dot} className="h-2.5 w-2.5 rounded-full bg-border" />)}
@@ -80,7 +80,7 @@ function AgentWindow({ script, className }: { script: ReturnType<typeof useScrip
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
         </button>
       </div>
-      <div className="h-[212px] space-y-3 p-4">
+      <div className="h-[13.25rem] space-y-3 p-4">
         <p>
           <span className="text-brand">❯ </span>
           {question.slice(0, typed)}
@@ -115,7 +115,7 @@ function Edge() {
 function SectionTitle({ title, body }: { title: string; body: string }) {
   return (
     <div className="space-y-3 px-6 pb-8 pt-16 md:px-10 md:pt-24">
-      <h2 className="max-w-[22ch] text-balance text-3xl font-medium leading-[1.05] tracking-[-0.03em] md:text-[44px]">{title}</h2>
+      <h2 className="max-w-[22ch] text-balance text-3xl font-medium leading-[1.05] tracking-[-0.03em] md:text-[2.75rem]">{title}</h2>
       <p className="max-w-[58ch] text-pretty leading-relaxed text-muted-foreground">{body}</p>
     </div>
   );
@@ -124,7 +124,7 @@ function SectionTitle({ title, body }: { title: string; body: string }) {
 function InAction() {
   const [item, setItem] = useState<Example>(examples[0]);
   return (
-    <div className="grid border-t lg:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="grid border-t lg:grid-cols-[minmax(0,1fr)_22.5rem]">
       <div className="p-4 md:p-8">
         <FloorPlan example={item} />
       </div>
@@ -143,7 +143,7 @@ function InAction() {
           ))}
         </div>
         <p className="text-muted-foreground">{item.question}</p>
-        <dl className="space-y-4 font-mono text-[13px] leading-6" aria-live="polite">
+        <dl className="space-y-4 font-mono text-[0.8125rem] leading-6" aria-live="polite">
           <div>
             <dt className="font-sans text-sm text-muted-foreground">The model calls</dt>
             <dd className="break-words">{item.tool}<br />{item.input}</dd>
@@ -165,31 +165,31 @@ export function Landing() {
 
   return (
     <div className="paper min-h-dvh overflow-x-clip">
-      <div className="mx-auto max-w-[1180px] px-4 md:px-8">
-        <header className="flex h-[72px] items-center justify-between gap-4">
-          <Link href="/" className="text-lg font-semibold tracking-tight">Scandrop</Link>
-          <nav className="flex items-center gap-5 text-[15px]">
-            <a className="hidden hover:underline sm:block" href="#install">Install</a>
+      <div className="mx-auto max-w-[73.75rem] px-4 md:px-8">
+        <header className="flex h-[4.5rem] items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icon.svg" alt="" className="h-6 w-6" />
+            Scandrop
+          </Link>
+          <nav className="flex items-center gap-5 text-[0.9375rem]">
+            <Link className="hover:underline" href="/demo">Demo</Link>
             <a className="hover:underline" href={GITHUB}>GitHub</a>
-            <Button asChild size="sm"><Link href="/demo">Open the demo</Link></Button>
           </nav>
         </header>
 
         <main>
           <section className="pb-20 pt-6">
-            <h1 className="text-[clamp(1.85rem,5vw,3.6rem)] font-medium leading-[1.04] tracking-[-0.035em]">
-              <span key={script.question} className="flex min-h-[2.08em] items-end animate-in sm:min-h-0 fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">
-                {script.question}
-              </span>
-              <span className="block max-w-[22ch] text-balance text-muted-foreground/80">MCP for understanding floor plans and 3D spaces</span>
+            <h1 className="max-w-[22ch] text-balance text-[clamp(1.85rem,5vw,3.6rem)] font-medium leading-[1.04] tracking-[-0.035em]">
+              MCP for understanding floor plans and 3D spaces
             </h1>
             <div className="mt-5 flex flex-wrap items-center justify-between gap-x-10 gap-y-5">
-              <p className="max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
-                Scandrop measures your 3D scan so LLMs can tell you what fits, how far apart things are, and what&apos;s in the way.
+              <p className="max-w-[46ch] text-[1.0625rem] leading-relaxed text-muted-foreground">
+                Give any LLM a 3D scan and ask about the room.
               </p>
               <div className="flex gap-2.5">
-                <Button asChild size="lg"><Link href="/demo">Try the demo room</Link></Button>
-                <Button asChild size="lg" variant="outline" className="bg-card"><a href="#install">Install</a></Button>
+                <Button asChild size="lg"><a href="#install">Install</a></Button>
+                <Button asChild size="lg" variant="outline" className="bg-card"><Link href="/demo">Try the demo</Link></Button>
               </div>
             </div>
 
@@ -199,11 +199,11 @@ export function Landing() {
                   <span className="font-medium">room.glb</span>
                   <span className="text-muted-foreground">{obstacles.length} objects found</span>
                 </div>
-                <div className="h-[330px] sm:h-[460px] md:h-[540px] md:pl-[22%]">
+                <div className="h-[20.625rem] sm:h-[28.75rem] md:h-[33.75rem] md:pl-[22%]">
                   <RoomView example={script.phase === 2 ? script.item : null} still={script.still} />
                 </div>
               </div>
-              <AgentWindow script={script} className="relative z-10 mx-3 -mt-6 md:absolute md:-left-6 md:bottom-[-28px] md:m-0 md:w-[400px]" />
+              <AgentWindow script={script} className="relative z-10 mx-3 -mt-6 md:absolute md:-left-6 md:bottom-[-1.75rem] md:m-0 md:w-[25rem]" />
             </div>
           </section>
 
@@ -221,8 +221,8 @@ export function Landing() {
                 {TOOLS.map((tool) => (
                   <div key={tool.title} className="space-y-2 border-b p-6 last:border-b-0 sm:odd:border-r md:p-10 sm:[&:nth-last-child(-n+2)]:border-b-0">
                     <h3 className="font-medium">{tool.title}</h3>
-                    <p className="max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground">{tool.body}</p>
-                    <p className="font-mono text-[13px] text-brand">{tool.names.join(", ")}</p>
+                    <p className="max-w-[44ch] text-[0.9375rem] leading-relaxed text-muted-foreground">{tool.body}</p>
+                    <p className="font-mono text-[0.8125rem] text-brand">{tool.names.join(", ")}</p>
                   </div>
                 ))}
               </div>
